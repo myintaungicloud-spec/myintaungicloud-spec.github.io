@@ -110,7 +110,11 @@
       </div>
     </div>
     <label class="check"><input type="checkbox" id="useTextLayer" checked>
-      <span>Text ပါတဲ့ PDF ဆိုရင် text ကို တိုက်ရိုက်ယူရန် (Gemini quota သက်သာတယ်)</span></label>
+      <span>Text ပါတဲ့ PDF ဆိုရင် text ကို တိုက်ရိုက်ယူရန် (Gemini quota သက်သာတယ်။
+      Zawgyi font အဟောင်းနဲ့ ရိုက်ထားတဲ့ PDF ဆိုရင် အလိုအလျောက် သိပြီး Gemini နဲ့ scan မယ်)</span></label>
+    <label class="check"><input type="checkbox" id="forceGemini">
+      <span>Text layer ကို မသုံးဘဲ Gemini နဲ့ အကုန် scan ရန်
+      (စာသားတွေ အမှိုက်လို ထွက်နေရင် ဒါကို ဖွင့်ပါ — quota ပိုကုန်မယ်)</span></label>
   </section>
 
   <section class="card">
@@ -175,7 +179,7 @@
       <select id="pageSelect"></select>
       <button class="btn secondary small" id="nextPage" type="button">နောက် ▶</button>
       <span class="badge pending" id="pageBadge"></span>
-      <button class="btn secondary small" id="retryPage" type="button" style="display:none">ဒီမျက်နှာ ပြန် scan ရန်</button>
+      <button class="btn secondary small" id="retryPage" type="button" style="display:none">Gemini နဲ့ ပြန် scan ရန်</button>
     </div>
     <div class="reviewgrid">
       <div><img id="pageImg" alt="စာမျက်နှာပုံ"></div>
@@ -195,7 +199,7 @@
   </section>
 
 </main>
-<footer>Books for you • PDF OCR Web App v0.2 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v0.3 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -264,6 +268,9 @@ function currentModel(){
     ? $("customModel").value.trim() : $("modelSelect").value;
 }
 function currentKey(){ return $("apiKey").value.trim(); }
+$("forceGemini").checked = localStorage.getItem("bfy_force_gemini") === "1";
+$("forceGemini").addEventListener("change", e =>
+  localStorage.setItem("bfy_force_gemini", e.target.checked ? "1" : "0"));
 $("autoFallback").checked = localStorage.getItem("bfy_auto_fallback") !== "0";
 $("autoFallback").addEventListener("change", e =>
   localStorage.setItem("bfy_auto_fallback", e.target.checked ? "1" : "0"));
@@ -363,11 +370,50 @@ async function pageTextLayer(num){
   }
   return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
-function looksLikeRealText(t){
-  if (!t || t.length < 60) return false;
-  const letters = (t.match(/[\u1000-\u109F\uA9E0-\uA9FFa-zA-Z]/g) || []).length;
-  return letters / t.length > 0.5;
+// === TEXT QUALITY START (pure logic, unit-tested) ===
+/* Decide whether extracted PDF text is real text worth keeping, or
+   Zawgyi-encoded gibberish (legacy font: Myanmar glyphs stored as Latin
+   codepoints, e.g. "ausmfNidrf; *syefacwf&ufpGJorkdif;") that must go
+   to Gemini as a page image instead. Returns true = keep text layer. */
+function textQualityOk(t){
+  if (!t) return false;
+  const s = String(t).trim();
+  if (s.length < 60) return false;               // too little: scan it
+  const my = (s.match(/[\u1000-\u109F\uA9E0-\uA9FF]/g) || []).length;
+  const latin = (s.match(/[A-Za-z]/g) || []).length;
+  const letters = my + latin;
+  if (!letters) return false;
+  if ((s.match(/\uFFFD/g) || []).length / s.length > 0.02) return false;
+  if (my / letters >= 0.5) return true;          // real Myanmar Unicode
+  // Mostly Latin: genuine English, or Zawgyi gibberish?
+  const tokens = s.split(/\s+/).filter(Boolean);
+  if (tokens.length < 5) return false;
+  let garbage = 0, repeats = 0;
+  const seen = {};
+  for (const tok of tokens) {
+    const core = tok.replace(/^[*\u2022\u00B7\-\u2013\u2014(]+/, "");
+    if (/[A-Za-z][;&]/.test(core) || /[\u00F1\u00D1]/.test(core) ||
+        (/^[A-Za-z]{6,};?$/.test(core) && !/[aeiouAEIOU]/.test(core)) ||
+        (/[a-z][A-Z]/.test(core) && core.length >= 6 && core.indexOf(";") >= 0))
+      garbage++;
+    const k = tok.toLowerCase();
+    seen[k] = (seen[k] || 0) + 1;
+    if (seen[k] > 2) repeats++;
+  }
+  const vowels = (s.match(/[aeiouAEIOU]/g) || []).length;
+  const vowelRatio = latin ? vowels / latin : 0;
+  const garbageRatio = garbage / tokens.length;
+  const semiRatio = ((s.match(/;/g) || []).length) / tokens.length;
+  if (garbageRatio > 0.15) return false;         // ; & \u00F1 inside words
+  if (semiRatio > 0.25) return false;            // Zawgyi ";" = \u1038
+  if (vowelRatio < 0.22) return false;           // English is ~0.35-0.45
+  if (repeats / tokens.length > 0.3 && garbageRatio > 0.05) return false;
+  return true;
 }
+function isGarbageText(t){
+  return !!t && String(t).trim().length >= 60 && !textQualityOk(t);
+}
+// === TEXT QUALITY END ===
 
 // ---------- Gemini ----------
 function buildGeminiBody(jpegB64){
@@ -576,6 +622,7 @@ function saveProgress(){
       title: $("bookTitle").value, author: $("bookAuthor").value,
       pageFrom: $("pageFrom").value, pageTo: $("pageTo").value,
       useTextLayer: $("useTextLayer").checked,
+      forceGemini: $("forceGemini").checked,
       apology: $("apologyToggle").checked,
       pages: state.pages.map(pg => ({
         num: pg.num, text: pg.text, source: pg.source,
@@ -601,11 +648,18 @@ function loadSavedProgress(){
   } catch (e) { return null; }
 }
 function applySavedProgress(data, withFile){
-  state.pages = data.pages.map(pg => ({
-    num: pg.num, text: pg.text || "", source: pg.source || "",
-    status: pg.status === "done" ? "done" : (pg.status === "error" ? "error" : "pending"),
-    error: pg.error || ""
-  }));
+  state.pages = data.pages.map(pg => {
+    const out = {
+      num: pg.num, text: pg.text || "", source: pg.source || "",
+      status: pg.status === "done" ? "done" : (pg.status === "error" ? "error" : "pending"),
+      error: pg.error || ""
+    };
+    if (out.status === "done" && isGarbageText(out.text)) {
+      out.status = "error";
+      out.error = "Zawgyi စာသား ဖြစ်နေတယ် — Gemini နဲ့ ပြန် scan ရန်";
+    }
+    return out;
+  });
   state.current = 0;
   if (!withFile) {
     state.fileName = data.fileName || ""; state.totalPages = data.totalPages || state.pages.length;
@@ -616,6 +670,7 @@ function applySavedProgress(data, withFile){
   if (data.pageFrom) $("pageFrom").value = data.pageFrom;
   if (data.pageTo) $("pageTo").value = data.pageTo;
   if (typeof data.useTextLayer === "boolean") $("useTextLayer").checked = data.useTextLayer;
+  if (typeof data.forceGemini === "boolean") $("forceGemini").checked = data.forceGemini;
   if (typeof data.apology === "boolean") $("apologyToggle").checked = data.apology;
   $("reviewCard").style.display = "block";
   if (state.pages.some(pg => pg.status === "done"))
@@ -637,7 +692,8 @@ function countsText(){
 }
 function failedPages(){
   return state.pages.filter(pg => pg.status === "error" ||
-    ((pg.status === "pending") && !pg.text.trim()));
+    (pg.status === "pending" && !pg.text.trim()) ||
+    (pg.status === "done" && isGarbageText(pg.text)));
 }
 function updateRetryFailedBtn(){
   const n = state.running ? 0 : failedPages().length;
@@ -646,16 +702,19 @@ function updateRetryFailedBtn(){
   if (n) btn.textContent = "မအောင်မြင်တဲ့ စာမျက်နှာများ ပြန် scan ရန် (" + n + " မျက်နှာ)";
 }
 
-async function processPage(pg){
+async function processPage(pg, opts){
   pg.status = "working"; updatePageSelect(); if (isCurrent(pg)) showBadge(pg);
   try {
-    if ($("useTextLayer").checked && state.kind === "pdf") {
+    const forceGemini = (opts && opts.forceGemini) || $("forceGemini").checked;
+    if (!forceGemini && $("useTextLayer").checked && state.kind === "pdf") {
       const t = await pageTextLayer(pg.num);
-      if (looksLikeRealText(t)) {
+      if (textQualityOk(t)) {
         pg.text = t; pg.source = "text"; pg.status = "done"; pg.error = "";
-        log("✔ စာမျက်နှာ " + pg.num + " — text layer က တိုက်ရိုက်ယူပြီး");
+        log("✔ စာမျက်နှာ " + pg.num + " — PDF text တိုက်ရိုက်ယူပြီး");
         return;
       }
+      if (t && t.trim().length >= 60)
+        log("⚠️ စာမျက်နှာ " + pg.num + " — PDF text က Zawgyi/အမှိုက်စာ ဖြစ်နေလို့ Gemini နဲ့ scan မယ်");
     }
     if (state.cancelled) { pg.status = "pending"; return; }
     const canvas = await pageCanvas(pg.num, 2200);
@@ -681,7 +740,7 @@ async function processPage(pg){
 }
 
 /* Run OCR over the given pages only; completed pages elsewhere are untouched. */
-async function runPages(list){
+async function runPages(list, opts){
   state.cancelled = false; state.fatal = null; state.running = true;
   state.parallelism = 2; state.throttled = false;
   $("convertBtn").disabled = true; $("cancelBtn").style.display = "";
@@ -695,7 +754,7 @@ async function runPages(list){
     while (queue.length && !state.cancelled && !state.fatal) {
       if (id >= state.parallelism) return;   // throttled down to 1 at a time
       const pg = queue.shift();
-      await processPage(pg);
+      await processPage(pg, opts);
       doneInRun++;
       $("progressBar").style.width =
         Math.round(doneInRun / Math.max(1, list.length) * 100) + "%";
@@ -748,7 +807,10 @@ $("convertBtn").addEventListener("click", async () => {
   state.pages = [];
   for (let n = from; n <= to; n++) {
     const old = sameRange ? existing.get(n) : null;
-    state.pages.push(old && old.status === "done" && old.text.trim()
+    const keepOld = old && old.status === "done" && old.text.trim() &&
+      !isGarbageText(old.text) &&
+      !($("forceGemini").checked && old.source === "text");
+    state.pages.push(keepOld
       ? old
       : {num: n, text: "", source: "", status: "pending", error: ""});
   }
@@ -775,8 +837,8 @@ $("retryFailedBtn").addEventListener("click", async () => {
     $("filePick").scrollIntoView({behavior: "smooth"}); return;
   }
   if (!checkKeyAndModel()) return;
-  log("🔁 မအောင်မြင်တဲ့ " + list.length + " မျက်နှာကို ပြန် scan မယ်");
-  await runPages(list);
+  log("🔁 မအောင်မြင်တဲ့ " + list.length + " မျက်နှာကို Gemini နဲ့ ပြန် scan မယ်");
+  await runPages(list, {forceGemini: true});
 });
 $("cancelBtn").addEventListener("click", () => {
   state.cancelled = true;
@@ -811,8 +873,10 @@ $("cancelBtn").addEventListener("click", () => {
 // ---------- review ----------
 function isCurrent(p){ return state.pages[state.current] === p; }
 function badgeInfo(p){
-  if (p.status === "done" && p.source === "gemini") return ["badge gemini", "Gemini AI"];
-  if (p.status === "done") return ["badge text", "Text layer"];
+  if (p.status === "done" && isGarbageText(p.text))
+    return ["badge error", "Zawgyi စာ — ပြန် scan ရန်"];
+  if (p.status === "done" && p.source === "gemini") return ["badge gemini", "Gemini OCR"];
+  if (p.status === "done") return ["badge text", "PDF text"];
   if (p.status === "error") return ["badge error", "အမှား"];
   if (p.status === "working") return ["badge pending", "လုပ်နေဆဲ…"];
   return ["badge pending", "စောင့်နေဆဲ"];
@@ -820,8 +884,7 @@ function badgeInfo(p){
 function showBadge(p){
   const [cls, txt] = badgeInfo(p);
   $("pageBadge").className = cls; $("pageBadge").textContent = txt;
-  $("retryPage").style.display =
-    (p.status === "error" || (p.status === "pending" && !state.running)) ? "" : "none";
+  $("retryPage").style.display = state.running ? "none" : "";
 }
 function updatePageSelect(){
   const sel = $("pageSelect");
@@ -863,7 +926,7 @@ $("pageText").addEventListener("input", e => {
   $(id).addEventListener("input", () => {
     clearTimeout(saveTimer); saveTimer = setTimeout(saveProgress, 500);
   }));
-["useTextLayer","apologyToggle"].forEach(id =>
+["useTextLayer","forceGemini","apologyToggle"].forEach(id =>
   $(id).addEventListener("change", saveProgress));
 $("retryPage").addEventListener("click", async () => {
   const p = state.pages[state.current];
@@ -873,7 +936,8 @@ $("retryPage").addEventListener("click", async () => {
     return;
   }
   if (!checkKeyAndModel()) return;
-  await runPages([p]);
+  log("🔁 စာမျက်နှာ " + p.num + " ကို Gemini နဲ့ ပြန် scan မယ်");
+  await runPages([p], {forceGemini: true});
 });
 
 // ---------- export helpers ----------
