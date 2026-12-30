@@ -381,8 +381,8 @@
         <label for="batchSize">တစ်ခါပို့ရင် စာမျက်နှာ ဘယ်နှစ် မျက်နှာ (batch)</label>
         <select id="batchSize">
           <option value="1">၁ မျက်နှာ (နှေးတယ်)</option>
-          <option value="2" selected>၂ မျက်နှာ (🎯 အရည်အသွေး — အကြံပြု)</option>
-          <option value="4">၄ မျက်နှာ (⚡ အမြန် — request သက်သာ)</option>
+          <option value="2">၂ မျက်နှာ (နှေးတယ်)</option>
+          <option value="4" selected>၄ မျက်နှာ (🎯 အရည်အသွေး — အကြံပြု)</option>
           <option value="6">၆ မျက်နှာ (အမြန်ဆုံး)</option>
         </select>
       </div>
@@ -391,7 +391,7 @@
         <button class="btn small" id="fastPresetBtn" type="button">⚡ မြန်အောင် လုပ်ရန်</button>
       </div>
     </div>
-    <p class="hint">⚡ “မြန်အောင် လုပ်ရန်” နှိပ်ရင် အမြန် model (flash-lite) + ၄ မျက်နှာ batch
+    <p class="hint">⚡ “မြန်အောင် လုပ်ရန်” နှိပ်ရင် အမြန် model (flash-lite) + ၆ မျက်နှာ batch
       ပြောင်းပေးပြီး စာလုံးပေါင်း အလိုအလျောက် ပြင်တာကို ပိတ်ပေးမယ်
       (စာလုံးပေါင်းကို OCR ပြီးမှ batch နဲ့ သီးသန့် ပြင်လို့ရတယ် — request အများကြီး သက်သာတယ်)။
       စာမျက်နှာ ၂၀၀ ကျော် စာအုပ်တွေအတွက် ဒါကို အကြံပြုပါတယ်။</p>
@@ -634,7 +634,7 @@ service cloud.firestore {
   </div>
   <img id="lightboxImg" class="fit" alt="မူရင်း PDF စာမျက်နှာပုံ အကြီး">
 </div>
-<footer>Books for you • PDF OCR Web App v1.5 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v1.6 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -653,8 +653,13 @@ const OCR_RULES =
   "Read every character carefully. Pay special attention to easily confused " +
   "Myanmar letters and marks: ဋ vs ဍ, ဏ vs န, ဿ and stacked (ပါဌ်ဆင့်) " +
   "consonants, kinzi (င်္ခ as in အင်္ဂလိပ်), ေှ vs ှ, -ိ vs -ီ, -ု vs -ူ, " +
-  "-့ vs -း, ြ vs ျ, -င် vs -ငျ်, and tone marks. Choose the spelling that " +
-  "is the real Myanmar word in context. Preserve the author's printed " +
+  "-့ vs -း, ြ vs ျ, -င် vs -ငျ်, တ vs ထ, ဒ vs ဓ, ပ vs ဖ, ဗ vs ဘ, " +
+  "က vs ခ, စ vs ဆ, ဇ vs ဈ, ည vs ဉ, ရ vs ယ, လ vs ဠ, သ vs ဿ, " +
+  "ော vs ေါ, -ဲ vs -ယ်, -ံ vs -န်, medial -ွ vs -ှ, finals -က်/-တ်/-ပ်, " +
+  "-င်/-င်း, and tone marks. Check every syllable is a valid Myanmar " +
+  "syllable shape. Choose the spelling that " +
+  "is the real Myanmar word in context. Then silently proofread your " +
+  "transcription once for spelling before answering. Preserve the author's printed " +
   "spelling, including old literary spellings such as တယောက်, တခု and " +
   "ဒါပေမယ့် — do NOT modernize them. Preserve paragraph breaks (blank line " +
   "between paragraphs), dialogue and punctuation (။ ၊) exactly. Keep " +
@@ -691,7 +696,9 @@ const state = {
   fatal: null,
   parallelism: 2,
   throttled: false,
-  sessionModel: null,   // model that worked after a 503 switch (this run)
+  sessionModel: null,   // temporary fallback model after a 503 (v1.6: 45s only)
+  sessionModelUntil: 0,
+  scanStartMs: 0, requestsDone: 0,
   activeControllers: new Set(),
   restoredFrom: null,
   firebaseProjectId: null,
@@ -932,6 +939,13 @@ $("autoCorrect").addEventListener("change", e => {
 });
 const savedBatch = parseInt(localStorage.getItem("bfy_batch_size"));
 if ([1,2,4,6].includes(savedBatch)) $("batchSize").value = String(savedBatch);
+// v1.6 migration: old quality batch 2 was the main slowness.
+if (localStorage.getItem("bfy_preset") === "quality" && currentBatchSize() < 4) {
+  $("batchSize").value = "4"; localStorage.setItem("bfy_batch_size", "4");
+}
+if (localStorage.getItem("bfy_preset") === "fast" && currentBatchSize() < 6) {
+  $("batchSize").value = "6"; localStorage.setItem("bfy_batch_size", "6");
+}
 $("batchSize").addEventListener("change", e => {
   localStorage.setItem("bfy_batch_size", e.target.value);
   updateEstimate();
@@ -941,20 +955,21 @@ function currentBatchSize(){
   const n = parseInt($("batchSize").value);
   return [1,2,4,6].includes(n) ? n : 4;
 }
-/* 🎯 Quality vs ⚡ Fast presets (v1.3, spelling accuracy).
-   Quality: best model (503 -> flash-lite fallback), batch 2, spelling
-   correction ON. Fast: flash-lite, batch 4, correction OFF (can run later).
+/* 🎯 Quality vs ⚡ Fast presets (v1.6 speed+spelling).
+   Quality: best model (503 -> flash-lite for 45s only), batch 4, spelling
+   correction ON and pipelined with OCR. Fast: flash-lite, batch 6,
+   correction OFF (can run later).
    New users default to Quality (HTML defaults); saved settings are never
    silently overridden — a dismissible banner offers Quality instead. */
 const PRESETS = {
-  quality: {model: "gemini-3.8-flash", batch: "2", autoCorrect: true,
+  quality: {model: "gemini-3.8-flash", batch: "4", autoCorrect: true,
             autoFallback: true},
-  fast:    {model: "gemini-3.5-flash-lite", batch: "4", autoCorrect: false,
+  fast:    {model: "gemini-3.5-flash-lite", batch: "6", autoCorrect: false,
             autoFallback: true}
 };
 function isQualitySettings(model, batch, autoCorrect){
   return model === PRESETS.quality.model &&
-         parseInt(batch) <= 2 && !!autoCorrect;
+         parseInt(batch) <= 4 && !!autoCorrect;
 }
 function shouldShowQualityBanner(dismissed, model, batch, autoCorrect){
   return !dismissed && !isQualitySettings(model, batch, autoCorrect);
@@ -975,10 +990,10 @@ function applyPreset(name){
   updateEstimate();
   updateQualityBanner();
   const msg = name === "quality"
-    ? "🎯 အရည်အသွေး mode ပြောင်းပြီးပြီ — gemini-3.8-flash model + ၂ မျက်နှာ batch + " +
+    ? "🎯 အရည်အသွေး mode ပြောင်းပြီးပြီ — gemini-3.8-flash model + ၄ မျက်နှာ batch + " +
       "စာလုံးပေါင်း အလိုအလျောက် ပြင်တာ ဖွင့်ထားတယ်။ စာလုံးပေါင်း အများကြီး ပိုမှန်မယ်၊ " +
       "နှေးနည်းနည်းနဲ့ quota ပိုကုန်မယ်။ အရင် ၅–၁၀ မျက်နှာ စမ်းကြည့်ပါ။"
-    : "⚡ မြန်တဲ့ setting ပြောင်းပြီးပြီ — flash-lite model + ၄ မျက်နှာ batch၊ " +
+    : "⚡ မြန်တဲ့ setting ပြောင်းပြီးပြီ — flash-lite model + ၆ မျက်နှာ batch၊ " +
       "စာလုံးပေါင်း အလိုအလျောက် ပြင်တာ ပိတ်ထားတယ် (OCR ပြီးမှ “စာလုံးပေါင်း ပြင်ရန်” " +
       "ခလုတ်နဲ့ batch လိုက် ပြင်လို့ရတယ်)။ စာလုံးပေါင်း အမှား ပိုများနိုင်တယ်။";
   setStatus(msg); log(msg);
@@ -1728,6 +1743,7 @@ async function geminiGenerateWithModel(body, model){
     entry.inFlight++; entry.lastUsed = ++keyUseSeq;
     try {
       const text = await geminiGenerateWithKey(body, model, entry.value);
+      state.requestsDone++;
       return text;
     } catch (e) {
       if (state.cancelled || e.code === -1) throw e;
@@ -1866,7 +1882,8 @@ function waitStatusText(info, secLeft){
 }
 function geminiRetryOpts(pageNum, callModel){
   return {
-    primaryModel: state.sessionModel || currentModel(),
+    primaryModel: (state.sessionModel && Date.now() < state.sessionModelUntil)
+      ? state.sessionModel : currentModel(),
     autoFallback: $("autoFallback").checked,
     callModel,
     isCancelled: () => state.cancelled,
@@ -1879,12 +1896,13 @@ function geminiRetryOpts(pageNum, callModel){
     },
     onCountdown: (info, secLeft) => setStatus(waitStatusText(info, secLeft)),
     onSwitch: info => {
-      // Remember the working model for the rest of the run so every
-      // following batch doesn't waste a request on the busy model.
+      // v1.6: fallback is temporary — after 45s the quality model is
+      // retried (sticking on lite all run hurt Burmese spelling).
       state.sessionModel = info.to;
+      state.sessionModelUntil = Date.now() + 45000;
       const msg = "🔀 စာမျက်နှာ " + info.pageNum + " — " + info.from +
-        " အလုပ်များနေလို့ " + info.to + " ကို ချက်ချင်း ပြောင်းသုံးနေပါတယ်" +
-        " (နောက်စာမျက်နှာတွေလည်း ဒီ model နဲ့ပဲ ဆက်လုပ်မယ်)";
+        " အလုပ်များနေလို့ " + info.to + " ကို ၄၅ စက္ကန့် ခဏပြောင်းသုံးနေပါတယ်" +
+        " (စာလုံးပေါင်း ပိုမှားနိုင် — ပြီးရင် quality model ပြန်သုံးမယ်)";
       setStatus(msg); log(msg);
     },
     onThrottle: () => {
@@ -1930,7 +1948,10 @@ const CORRECT_RULES =
   "(3) punctuation and spacing errors (e.g. space before ။ or ၊, doubled ။). " +
   "Typical OCR confusions to check carefully: ဋ vs ဍ, ဏ vs န, ဿ and stacked " +
   "(ပါဌ်ဆင့်) consonants, kinzi (င်္ခ), ေှ vs ှ, -ိ vs -ီ, -ု vs -ူ, " +
-  "-့ vs -း, ြ vs ျ, dropped or extra tone marks, and wrong word breaks. " +
+  "-့ vs -း, ြ vs ျ, တ vs ထ, ဒ vs ဓ, ပ vs ဖ, ဗ vs ဘ, က vs ခ, " +
+  "စ vs ဆ, ဇ vs ဈ, ည vs ဉ, ရ vs ယ, လ vs ဠ, သ vs ဿ, ော vs ေါ, " +
+  "-ဲ vs -ယ်, -ံ vs -န်, medial -ွ vs -ှ, finals -က်/-တ်/-ပ်, -င်/-င်း, " +
+  "dropped or extra tone marks, impossible syllable shapes, and wrong word breaks. " +
   "Choose the spelling that is the real Myanmar word in context. " +
   "Rules: Do NOT rewrite, rephrase or paraphrase the author's style. Do NOT " +
   "modernize intentional old literary spellings (for example တယောက်, တခု, " +
@@ -1952,6 +1973,15 @@ function buildCorrectBody(text){
   };
 }
 /* Guard against a truncated/refused correction wiping good OCR text. */
+/* Safe deterministic fixes (never changes old spellings). v1.6 */
+function postProcessText(text){
+  return String(text || "").replace(/\r\n/g, "\n")
+    .replace(/[\u200B\uFEFF]/g, "")
+    .replace(/[ \t]+([၊။])/g, "$1")
+    .replace(/([။])\s*။/g, "$1").replace(/([၊])\s*၊/g, "$1")
+    .replace(/^\*\*(.+?)\*\*$/gm, "$1")
+    .replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+}
 function correctionSanityOk(original, corrected){
   if (!corrected || !String(corrected).trim()) return false;
   const o = String(original || "").trim().length;
@@ -1979,8 +2009,8 @@ function correctablePages(list){
 function applyCorrection(pg, correctedText, modelUsed, switched){
   if (!correctionSanityOk(pg.text, correctedText)) return false;
   if (!pg.originalText) pg.originalText = pg.text;
-  pg.correctedText = correctedText;
-  pg.text = correctedText;
+  pg.correctedText = postProcessText(correctedText);
+  pg.text = pg.correctedText;
   pg.corrected = true;
   schedulePageStatusRender();
   log("✏️ စာမျက်နှာ " + pageLabel(pg) + " — စာလုံးပေါင်း ပြင်ပြီးပြီ" +
@@ -1995,17 +2025,21 @@ async function correctOnePage(pg){
 /* Correct pages in batches (one request per batch, marker-separated).
    Pages missing from a batch response, or failing the sanity guard,
    fall back to a single-page correction. Originals kept (reversible). */
-async function correctPages(list){
+async function correctPages(list, opts){
+  const maxWorkers = (opts && opts.workers) || 8;
+  const quiet = !!(opts && opts.quiet);
   const batches = chunkArray(list, currentBatchSize());
   let doneCount = 0, failCount = 0;
   const notePage = pg => {
     if (isCurrent(pg)) { showBadge(pg); $("pageText").value = pg.text || ""; }
     saveProgress();
     const finished = doneCount + failCount;
-    $("progressBar").style.width =
-      Math.round(finished / Math.max(1, list.length) * 100) + "%";
-    if (!state.cancelled)
-      setStatus("✏️ စာလုံးပေါင်း ပြင်နေပါတယ်… " + finished + " / " + list.length + " မျက်နှာ");
+    if (!quiet) {
+      $("progressBar").style.width =
+        Math.round(finished / Math.max(1, list.length) * 100) + "%";
+      if (!state.cancelled)
+        setStatus("✏️ စာလုံးပေါင်း ပြင်နေပါတယ်… " + finished + " / " + list.length + " မျက်နှာ");
+    }
   };
   async function correctBatch(pages){
     if (pages.length === 1) { await correctOnePage(pages[0]); return; }
@@ -2057,7 +2091,8 @@ async function correctPages(list){
       }
     }
   }
-  await Promise.all([0,1,2,3,4,5,6,7].map(id => worker(id)));
+  await Promise.all([0,1,2,3,4,5,6,7].filter(id => id < maxWorkers)
+    .map(id => worker(id)));
   return {doneCount, failCount};
 }
 async function runCorrection(list){
@@ -2402,7 +2437,7 @@ async function classifyPage(pg, opts){
   return true;
 }
 function finishOcrPage(pg, text, modelUsed, switched){
-  pg.text = text; pg.originalText = text;
+  pg.text = postProcessText(text); pg.originalText = pg.text;
   pg.correctedText = ""; pg.corrected = false;
   pg.source = "gemini"; pg.status = "done"; pg.error = "";
   log("✔ စာမျက်နှာ " + pageLabel(pg) + " — Gemini scan ပြီးပြီ" +
@@ -2420,9 +2455,9 @@ function failOcrPage(pg, e){
 }
 /* v1.3 image quality: bigger render + lighter JPEG compression so small
    Myanmar marks (tone marks, stacked consonants) survive to Gemini. */
-const OCR_RENDER_WIDTH_SINGLE = 2200;
-const OCR_RENDER_WIDTH_HALF = 2400;
-const OCR_JPEG_QUALITY = 0.90;
+const OCR_RENDER_WIDTH_SINGLE = 1800;
+const OCR_RENDER_WIDTH_HALF = 2000;
+const OCR_JPEG_QUALITY = 0.85;
 function ocrRenderWidth(pg){
   return pg && pg.side ? OCR_RENDER_WIDTH_HALF : OCR_RENDER_WIDTH_SINGLE;
 }
@@ -2498,7 +2533,8 @@ async function runPages(list, opts){
   list = await expandSpreadPages(list, opts);
   state.cancelled = false; state.fatal = null; state.running = true;
   state.parallelism = concurrencyForKeys(activeKeyCount());
-  state.throttled = false; state.sessionModel = null;
+  state.throttled = false; state.sessionModel = null; state.sessionModelUntil = 0;
+  state.scanStartMs = Date.now(); state.requestsDone = 0;
   $("convertBtn").disabled = true; $("cancelBtn").style.display = "";
   $("retryFailedBtn").style.display = "none";
   $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
@@ -2510,9 +2546,17 @@ async function runPages(list, opts){
     schedulePageStatusRender();
     $("progressBar").style.width =
       Math.round(doneInRun / Math.max(1, list.length) * 100) + "%";
-    if (!state.cancelled)
+    if (!state.cancelled) {
+      const elapsed = Math.max(1, Date.now() - state.scanStartMs);
+      const perMin = doneInRun * 60000 / elapsed;
+      const remaining = Math.max(0, list.length - doneInRun);
       setStatus("လုပ်နေပါတယ်… ဒီအသုတ်မှာ " + doneInRun + " / " + list.length +
-                " မျက်နှာ • " + countsText());
+                " မျက်နှာ • ⏱ " + Math.round(elapsed / 1000) + "s" +
+                (doneInRun ? " · " + perMin.toFixed(1) + " မျက်နှာ/min" : "") +
+                (perMin > 0.1 && remaining
+                  ? " · ကျန် ~" + Math.max(1, Math.round(remaining / perMin)) + " min" : "") +
+                " · request " + state.requestsDone + " ခု • " + countsText());
+    }
   };
   // Phase 1: local text-layer classification (fast, no quota).
   const needGemini = [];
@@ -2534,30 +2578,75 @@ async function runPages(list, opts){
     log("🤖 Gemini scan လိုတဲ့ စာမျက်နှာ " + needGemini.length + " မျက်နှာ — " +
         currentBatchSize() + " မျက်နှာ batch နဲ့ request ~" +
         Math.ceil(needGemini.length / currentBatchSize()) + " ခုပဲ ကုန်မယ်");
-  // Phase 2: batched Gemini OCR, 2 batches in parallel (1 if quota-hit).
+  // Phase 2 (v1.6 pipeline): OCR batches in parallel across keys;
+  // each finished batch goes straight to spelling correction while
+  // OCR continues (correction gets ~1/3 of the key budget).
   const batches = chunkArray(needGemini, currentBatchSize());
+  const wantCorrect = $("autoCorrect").checked;
+  const corrSlots = wantCorrect ? Math.max(1, Math.floor(state.parallelism / 3)) : 0;
+  const ocrSlots = Math.max(1, state.parallelism - corrSlots);
+  let corrActive = 0; const corrWaiters = [];
+  const corrAcquire = () => new Promise(res => {
+    if (corrActive < Math.max(1, corrSlots)) { corrActive++; res(); }
+    else corrWaiters.push(res);
+  });
+  const corrRelease = () => {
+    const next = corrWaiters.shift();
+    if (next) next(); else corrActive--;
+  };
+  const corrPromises = [];
+  const corrAttempted = new Set();
+  let correctedDone = 0, correctedFail = 0;
   async function worker(id){
     while (batches.length && !state.cancelled && !state.fatal) {
-      if (id >= state.parallelism) return;   // throttled down on 429
+      if (id >= ocrSlots) return;   // throttled down on 429
       const pages = batches.shift();
       await ocrBatch(pages, onPageDone);
+      if (wantCorrect && !state.cancelled && !state.fatal) {
+        const donePages = pages.filter(pg =>
+          pg.status === "done" && pg.source === "gemini" &&
+          pg.text.trim() && !pg.corrected);
+        if (donePages.length) {
+          donePages.forEach(pg => corrAttempted.add(pageKey(pg)));
+          corrPromises.push((async () => {
+            await corrAcquire();
+            try {
+              const r = await correctPages(donePages, {workers: 1, quiet: true});
+              correctedDone += r.doneCount; correctedFail += r.failCount;
+            } catch (e) { /* correction failure keeps OCR text */ }
+            finally { corrRelease(); }
+          })());
+        }
+      }
     }
   }
   await Promise.all([0,1,2,3,4,5,6,7].map(id => worker(id)));
+  if (corrPromises.length) {
+    if (!state.cancelled && !state.fatal)
+      setStatus("✏️ OCR ပြီးပြီ — စာလုံးပေါင်း ပြင်တာ ဆက်လုပ်နေပါတယ်…");
+    await Promise.all(corrPromises);
+  }
   // Pages never reached because of cancel/fatal go back to pending.
   for (const pg of list)
     if (pg.status === "working") pg.status = pg.text.trim() ? "done" : "pending";
-  let correctedNote = "";
+  let correctedNote = correctedDone
+    ? " • စာလုံးပေါင်း ပြင်ပြီး " + correctedDone + " မျက်နှာ" +
+      (correctedFail ? " (မအောင်မြင်တာ " + correctedFail + ")" : "")
+    : "";
   if ($("autoCorrect").checked && !state.cancelled && !state.fatal) {
-    const toCorrect = correctablePages(list);
+    // Pages already corrected in the pipeline are excluded by
+    // correctablePages (pg.corrected); this catches earlier-run pages.
+    const toCorrect = correctablePages(list)
+      .filter(pg => !corrAttempted.has(pageKey(pg)));
     if (toCorrect.length) {
       setStatus("✏️ OCR ပြီးပြီ — စာလုံးပေါင်း ဆက်ပြင်နေပါတယ်… 0 / " +
                 toCorrect.length + " မျက်နှာ");
       log("✏️ စာလုံးပေါင်း အလိုအလျောက် ပြင်မယ် (" + toCorrect.length + " မျက်နှာ)");
       $("progressBar").style.width = "0%";
       const cres = await correctPages(toCorrect);
-      correctedNote = " • စာလုံးပေါင်း ပြင်ပြီး " + cres.doneCount + " မျက်နှာ" +
-        (cres.failCount ? " (မအောင်မြင်တာ " + cres.failCount + ")" : "");
+      correctedNote = " • စာလုံးပေါင်း ပြင်ပြီး " + (correctedDone + cres.doneCount) + " မျက်နှာ" +
+        ((correctedFail + cres.failCount)
+          ? " (မအောင်မြင်တာ " + (correctedFail + cres.failCount) + ")" : "");
     }
   }
   state.running = false;
