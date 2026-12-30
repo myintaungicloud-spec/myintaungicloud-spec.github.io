@@ -88,9 +88,39 @@
   .check input{width:22px;height:22px;margin-top:3px;accent-color:var(--orange);flex:none}
   /* review */
   #reviewCard{display:none}
-  .reviewgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  @media(max-width:700px){.reviewgrid{grid-template-columns:1fr}}
-  #pageImg{width:100%;border:1px solid var(--border);border-radius:10px;background:var(--card)}
+  /* original-page compare (v1.0): image beside OCR text/preview */
+  .comparegrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+    gap:16px;align-items:start}
+  .comparegrid.no-original{grid-template-columns:minmax(0,1fr)}
+  @media(max-width:760px){.comparegrid{grid-template-columns:minmax(0,1fr)}}
+  #originalPanel{position:sticky;top:86px;border:1.5px solid var(--border);
+    border-radius:14px;background:var(--input);padding:10px}
+  @media(max-width:760px){#originalPanel{position:static}}
+  .original-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .original-head b{color:var(--heading);font-size:1.02rem}
+  .zoomctl{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .zoomctl .btn{padding:6px 12px;font-size:.92rem;min-width:44px;min-height:40px}
+  #zoomLabel{font-weight:800;min-width:52px;text-align:center;color:var(--heading)}
+  #originalViewport{overflow:auto;max-height:72vh;border-radius:10px;
+    background:#e9e2d6;border:1px solid var(--border);text-align:center}
+  html[data-theme="dark"] #originalViewport{background:#0f0c0a}
+  #pageImg{display:block;margin:0 auto;max-width:none;cursor:zoom-in;
+    background:#fff}
+  #pageImg.fit{width:100%;height:auto}
+  #originalPlaceholder,#originalLoading{display:none;padding:34px 18px;
+    color:var(--muted);font-weight:700;text-align:center;line-height:1.9}
+  #pageCounter{font-weight:800;color:var(--heading);font-size:1.05rem;
+    white-space:nowrap}
+  .ocr-label{font-weight:800;color:var(--heading);margin:0 0 8px;font-size:1.02rem}
+  /* lightbox */
+  #lightbox{display:none;position:fixed;inset:0;z-index:60;
+    background:rgba(12,8,5,.94);padding:12px;overflow:auto}
+  #lightbox.open{display:block}
+  #lightboxBar{position:sticky;top:0;display:flex;gap:8px;align-items:center;
+    flex-wrap:wrap;padding:6px 2px 12px;color:#fff;font-weight:800}
+  #lightboxBar .btn{padding:8px 16px;min-height:44px}
+  #lightboxImg{display:block;margin:0 auto;background:#fff;max-width:none}
+  #lightboxImg.fit{width:min(100%,1100px);height:auto}
   #pageText{min-height:420px;font-size:1.02rem;line-height:1.9}
   .pagenav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
   .pagenav select{width:auto;flex:1;min-width:160px}
@@ -388,9 +418,44 @@
     <div class="viewtoggle">
       <button class="btn secondary" id="previewViewBtn" type="button" aria-pressed="true">👁 Preview ကြည့်ရန်</button>
       <button class="btn secondary" id="editViewBtn" type="button" aria-pressed="false">✏️ စာမျက်နှာလိုက် ပြင်ရန်</button>
+      <button class="btn secondary" id="toggleOriginalPanelBtn" type="button" aria-pressed="true">📄 မူရင်းပုံ ဖျောက်ရန်</button>
       <button class="btn" id="correctAllBtn" type="button">✏️ စာလုံးပေါင်း အကုန်ပြင်ရန်</button>
     </div>
+    <div class="pagenav">
+      <button class="btn secondary small" id="prevPage" type="button">◀ အရင်</button>
+      <span id="pageCounter" aria-live="polite">စာမျက်နှာ – / –</span>
+      <select id="pageSelect" aria-label="စာမျက်နှာ ရွေးရန်"></select>
+      <button class="btn secondary small" id="nextPage" type="button">နောက် ▶</button>
+      <span class="badge pending" id="pageBadge"></span>
+      <span class="badge corrected" id="correctedBadge" style="display:none"></span>
+      <button class="btn secondary small" id="toggleOriginalBtn" type="button" style="display:none">မူရင်း ပြရန်/သုံးရန်</button>
+      <button class="btn secondary small" id="retryPage" type="button" style="display:none">Gemini နဲ့ ပြန် scan ရန်</button>
+    </div>
+    <div class="comparegrid" id="compareGrid">
+      <div id="originalPanel">
+        <div class="original-head">
+          <b>📄 မူရင်း PDF စာမျက်နှာ</b>
+          <span class="zoomctl">
+            <button class="btn secondary small" id="zoomOutBtn" type="button" aria-label="ပုံသေးအောင်">−</button>
+            <span id="zoomLabel">အကျယ်</span>
+            <button class="btn secondary small" id="zoomInBtn" type="button" aria-label="ပုံကြီးအောင်">+</button>
+            <button class="btn secondary small" id="zoomFitBtn" type="button">အကျယ်အတိုင်း</button>
+            <button class="btn secondary small" id="zoomActualBtn" type="button">မူလအရွယ်</button>
+          </span>
+        </div>
+        <div id="originalViewport">
+          <div id="originalLoading">⏳ မူရင်း စာမျက်နှာပုံ တင်နေပါတယ်…</div>
+          <img id="pageImg" class="fit" style="display:none" alt="မူရင်း PDF စာမျက်နှာပုံ — ကြီးကြည့်ရန် နှိပ်ပါ" title="ကြီးကြည့်ရန် နှိပ်ပါ">
+          <div id="originalPlaceholder">📄 မူရင်း PDF မရှိတော့ပါ —<br>
+            ဖိုင်ကို ပြန်ရွေးရင် စာမျက်နှာပုံ ပြန်ပေါ်မယ်။<br>
+            <span class="hint">OCR စာသားတွေ မပျောက်ပါ။</span></div>
+        </div>
+        <p class="hint" style="margin:8px 2px 0">ပုံကို နှိပ်ရင် အကြီး ကြည့်လို့ရတယ်။
+          OCR စာသားနဲ့ တိုက်စစ်ပြီး ပြင်ပါ။</p>
+      </div>
+      <div id="compareTextCol">
     <div id="previewWrap">
+      <p class="ocr-label">✏️ OCR စာသား (Preview)</p>
       <p class="hint" id="previewHint">စာအုပ်အဖြစ် ထွက်လာမယ့်ပုံစံကို ပြထားတယ်။
         စာပိုဒ်တစ်ခုခုကို <b>နှိပ်ပြီး တန်းပြင်</b>လို့ရတယ် — ပြင်တာတွေ အလိုအလျောက် သိမ်းပေးမယ်။
         အနီရောင် မှတ်ထားတဲ့နေရာတွေက အမှားဖြစ်နိုင်လို့ စစ်ကြည့်ပါ။</p>
@@ -398,19 +463,10 @@
       <div id="bookPreview"></div>
     </div>
     <div id="editWrap" style="display:none">
-    <div class="pagenav">
-      <button class="btn secondary small" id="prevPage" type="button">◀ အရင်</button>
-      <select id="pageSelect"></select>
-      <button class="btn secondary small" id="nextPage" type="button">နောက် ▶</button>
-      <span class="badge pending" id="pageBadge"></span>
-      <span class="badge corrected" id="correctedBadge" style="display:none"></span>
-      <button class="btn secondary small" id="toggleOriginalBtn" type="button" style="display:none">မူရင်း ပြရန်/သုံးရန်</button>
-      <button class="btn secondary small" id="retryPage" type="button" style="display:none">Gemini နဲ့ ပြန် scan ရန်</button>
+      <p class="ocr-label">✏️ OCR စာသား</p>
+      <textarea id="pageText" placeholder="OCR စာသား ဒီမှာ ပေါ်လာမယ်။ ပြင်ချင်တာ ပြင်လို့ရတယ်။"></textarea>
     </div>
-    <div class="reviewgrid">
-      <div><img id="pageImg" alt="စာမျက်နှာပုံ"></div>
-      <div><textarea id="pageText" placeholder="OCR စာသား ဒီမှာ ပေါ်လာမယ်။ ပြင်ချင်တာ ပြင်လို့ရတယ်။"></textarea></div>
-    </div>
+      </div>
     </div>
   </section>
 
@@ -509,7 +565,20 @@ service cloud.firestore {
     <button class="btn" id="exportBarEpub" type="button">📚 EPUB ထုတ်ရန်</button>
   </div>
 </div>
-<footer>Books for you • PDF OCR Web App v0.9 • Gemini AI OCR</footer>
+<div id="lightbox" role="dialog" aria-modal="true" aria-label="မူရင်း စာမျက်နှာပုံ အကြီး">
+  <div id="lightboxBar">
+    <span id="lightboxTitle">📄 မူရင်း PDF စာမျက်နှာ</span>
+    <span class="zoomctl">
+      <button class="btn secondary small" id="lightboxZoomOut" type="button" aria-label="ပုံသေးအောင်">−</button>
+      <span id="lightboxZoomLabel">အကျယ်</span>
+      <button class="btn secondary small" id="lightboxZoomIn" type="button" aria-label="ပုံကြီးအောင်">+</button>
+      <button class="btn secondary small" id="lightboxFit" type="button">အကျယ်အတိုင်း</button>
+      <button class="btn small" id="lightboxClose" type="button">✕ ပိတ်ရန်</button>
+    </span>
+  </div>
+  <img id="lightboxImg" class="fit" alt="မူရင်း PDF စာမျက်နှာပုံ အကြီး">
+</div>
+<footer>Books for you • PDF OCR Web App v1.0 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -760,6 +829,24 @@ function deserializeProject(doc, pageDocs){
     pages
   };
 }
+/* Original-page zoom/cache helpers (v1.0). */
+function clampZoomPct(pct){
+  pct = Math.round(Number(pct) || 100);
+  return Math.max(40, Math.min(300, pct));
+}
+function nextZoomPct(cur, dir){
+  return clampZoomPct((Number(cur) || 100) + (dir > 0 ? 25 : -25));
+}
+/* Given cache keys oldest→newest, which to evict to keep at most max. */
+function originalCacheEvictions(keys, max){
+  if (!Array.isArray(keys) || keys.length <= max) return [];
+  return keys.slice(0, keys.length - max);
+}
+function pageCounterText(index, total, num){
+  if (!total) return "စာမျက်နှာ – / –";
+  return "စာမျက်နှာ " + (index + 1) + " / " + total +
+    (num && num !== index + 1 ? " (PDF မျက်နှာ " + num + ")" : "");
+}
 // === PURE HELPERS END ===
 
 // ---------- file picking ----------
@@ -768,6 +855,7 @@ $("fileInput").addEventListener("change", async e => {
   const files = [...e.target.files];
   if (!files.length) return;
   state.pages = []; state.current = 0;
+  clearOriginalCache();
   renderPageStatus();
   $("reviewCard").style.display = "none";
   $("exportCard").style.display = "none";
@@ -1712,6 +1800,7 @@ function syncPendingPagesFromRange(){
   state.current = 0;
   updatePageSelect();
   renderPageStatus();
+  updateOriginalPanel();
 }
 
 /* Decide a page's path. Returns true if it needs Gemini OCR.
@@ -2003,7 +2092,7 @@ function setReviewView(view){
   $("editWrap").style.display = view === "edit" ? "" : "none";
   $("previewViewBtn").setAttribute("aria-pressed", view === "preview" ? "true" : "false");
   $("editViewBtn").setAttribute("aria-pressed", view === "edit" ? "true" : "false");
-  if (view === "preview") renderPreview();
+  if (view === "preview") { renderPreview(); scrollPreviewToCurrent(); }
 }
 $("previewViewBtn").addEventListener("click", () => setReviewView("preview"));
 $("editViewBtn").addEventListener("click", () => setReviewView("edit"));
@@ -2033,7 +2122,8 @@ function renderPreview(){
       "</div>";
   }
   for (const pg of model.pages) {
-    html += '<div class="pv-page"><div class="pv-pagehead">' +
+    html += '<div class="pv-page" id="pv-page-' + pg.num +
+      '"><div class="pv-pagehead">' +
       "<span>စာမျက်နှာ " + pg.num + "</span>" +
       (pg.corrected ? '<span class="badge corrected">✏️ ပြင်ပြီး</span>' : "") +
       (pg.status === "error" ? '<span class="badge error">အမှား</span>' : "") +
@@ -2108,6 +2198,184 @@ function updateExportBar(){
 $("exportBarDocx").addEventListener("click", () => $("exportDocx").click());
 $("exportBarEpub").addEventListener("click", () => $("exportEpub").click());
 
+
+// ---------- original PDF page compare (v1.0) ----------
+const ORIGINAL_RENDER_WIDTH = 1800;
+const ORIGINAL_CACHE_MAX = 5;
+const originalCache = new Map();      // page num -> dataURL, oldest first
+const originalInflight = new Map();   // page num -> Promise<dataURL>
+let originalSeq = 0;
+let showOriginal = true;
+try { showOriginal = localStorage.getItem("bfy_show_original") !== "0"; } catch (e) {}
+const originalZoom = {mode: "fit", pct: 100};
+const lightboxZoom = {mode: "fit", pct: 100};
+
+function clearOriginalCache(){
+  originalCache.clear(); originalInflight.clear(); originalSeq++;
+  const img = $("pageImg");
+  if (img) img.removeAttribute("src");
+}
+async function getOriginalImage(num){
+  if (!state.kind) return null;
+  if (originalCache.has(num)) {
+    const url = originalCache.get(num);
+    originalCache.delete(num); originalCache.set(num, url);  // mark recent
+    return url;
+  }
+  if (originalInflight.has(num)) return originalInflight.get(num);
+  const kindAtStart = state.kind, fileAtStart = state.fileName;
+  const promise = (async () => {
+    const canvas = await pageCanvas(num, ORIGINAL_RENDER_WIDTH);
+    return canvas.toDataURL("image/jpeg", 0.82);
+  })();
+  originalInflight.set(num, promise);
+  try {
+    const url = await promise;
+    // File changed while rendering: don't cache another book's page.
+    if (state.kind === kindAtStart && state.fileName === fileAtStart) {
+      originalCache.set(num, url);
+      for (const k of originalCacheEvictions([...originalCache.keys()],
+                                             ORIGINAL_CACHE_MAX))
+        originalCache.delete(k);
+    }
+    return url;
+  } finally { originalInflight.delete(num); }
+}
+function applyZoom(img, label, zoom, baseWidth){
+  if (!img) return;
+  if (zoom.mode === "fit") {
+    img.classList.add("fit"); img.style.width = "";
+    if (label) label.textContent = "အကျယ်";
+  } else {
+    img.classList.remove("fit");
+    img.style.width = Math.round((baseWidth || 400) * zoom.pct / 100) + "px";
+    if (label) label.textContent = zoom.pct + "%";
+  }
+}
+function applyOriginalZoom(){
+  const vp = $("originalViewport");
+  applyZoom($("pageImg"), $("zoomLabel"), originalZoom,
+            vp ? vp.clientWidth : 400);
+}
+function applyLightboxZoom(){
+  applyZoom($("lightboxImg"), $("lightboxZoomLabel"), lightboxZoom,
+            Math.min(window.innerWidth - 24, 1100));
+}
+function zoomStep(zoom, dir){
+  if (zoom.mode === "fit") { zoom.mode = "actual"; zoom.pct = dir > 0 ? 125 : 75; }
+  else zoom.pct = nextZoomPct(zoom.pct, dir);
+}
+async function updateOriginalPanel(){
+  const p = state.pages[state.current];
+  $("pageCounter").textContent =
+    pageCounterText(state.current, state.pages.length, p ? p.num : null);
+  const img = $("pageImg"), ph = $("originalPlaceholder"),
+        loading = $("originalLoading");
+  if (!showOriginal || !p) {
+    if (!p) { img.style.display = "none"; ph.style.display = "none";
+              loading.style.display = "none"; }
+    return;
+  }
+  if (!state.kind) {
+    img.style.display = "none"; loading.style.display = "none";
+    ph.style.display = "block";
+    return;
+  }
+  ph.style.display = "none";
+  const seq = ++originalSeq;
+  const cached = originalCache.has(p.num);
+  if (!cached) {
+    loading.textContent = "⏳ မူရင်း စာမျက်နှာပုံ တင်နေပါတယ်…";
+    loading.style.display = "block";
+    img.style.opacity = img.getAttribute("src") ? ".35" : "0";
+  }
+  try {
+    const url = await getOriginalImage(p.num);
+    if (seq !== originalSeq || !isCurrent(p)) return;  // user moved on
+    if (url) { img.src = url; img.style.display = "block"; }
+    img.style.opacity = "1";
+    loading.style.display = "none";
+    applyOriginalZoom();
+    // Pre-render the next page quietly so Next feels instant.
+    const next = state.pages[state.current + 1];
+    if (next && showOriginal)
+      setTimeout(() => { getOriginalImage(next.num).catch(() => {}); }, 350);
+  } catch (e) {
+    if (seq !== originalSeq) return;
+    img.style.opacity = "1";
+    loading.textContent = "⚠️ မူရင်း စာမျက်နှာပုံ တင်မရပါ — နောက်တစ်မျက်နှာ သွားပြီး ပြန်လာကြည့်ပါ။";
+    loading.style.display = "block";
+  }
+}
+function applyOriginalVisibility(){
+  $("originalPanel").style.display = showOriginal ? "" : "none";
+  $("compareGrid").classList.toggle("no-original", !showOriginal);
+  const btn = $("toggleOriginalPanelBtn");
+  btn.textContent = showOriginal ? "📄 မူရင်းပုံ ဖျောက်ရန်" : "📄 မူရင်းပုံ ပြရန်";
+  btn.setAttribute("aria-pressed", showOriginal ? "true" : "false");
+  try { localStorage.setItem("bfy_show_original", showOriginal ? "1" : "0"); }
+  catch (e) {}
+  if (showOriginal) updateOriginalPanel();
+}
+$("toggleOriginalPanelBtn").addEventListener("click", () => {
+  showOriginal = !showOriginal; applyOriginalVisibility();
+});
+$("zoomInBtn").addEventListener("click", () => {
+  zoomStep(originalZoom, 1); applyOriginalZoom();
+});
+$("zoomOutBtn").addEventListener("click", () => {
+  zoomStep(originalZoom, -1); applyOriginalZoom();
+});
+$("zoomFitBtn").addEventListener("click", () => {
+  originalZoom.mode = "fit"; applyOriginalZoom();
+});
+$("zoomActualBtn").addEventListener("click", () => {
+  const img = $("pageImg"), vp = $("originalViewport");
+  originalZoom.mode = "actual";
+  originalZoom.pct = clampZoomPct(
+    (img.naturalWidth || ORIGINAL_RENDER_WIDTH) /
+    Math.max(1, vp.clientWidth) * 100);
+  applyOriginalZoom();
+});
+/* Lightbox: tap the original page to check small print big. */
+function openLightbox(){
+  const img = $("pageImg");
+  if (!img.getAttribute("src") || img.style.display === "none") return;
+  const p = state.pages[state.current];
+  $("lightboxImg").src = img.src;
+  $("lightboxTitle").textContent = "📄 မူရင်း PDF စာမျက်နှာ" +
+    (p ? " — " + pageCounterText(state.current, state.pages.length, p.num) : "");
+  lightboxZoom.mode = "fit"; lightboxZoom.pct = 100;
+  $("lightbox").classList.add("open");
+  applyLightboxZoom();
+}
+function closeLightbox(){ $("lightbox").classList.remove("open"); }
+$("pageImg").addEventListener("click", openLightbox);
+$("lightboxClose").addEventListener("click", closeLightbox);
+$("lightbox").addEventListener("click", e => {
+  if (e.target === $("lightbox")) closeLightbox();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeLightbox();
+});
+$("lightboxZoomIn").addEventListener("click", () => {
+  zoomStep(lightboxZoom, 1); applyLightboxZoom();
+});
+$("lightboxZoomOut").addEventListener("click", () => {
+  zoomStep(lightboxZoom, -1); applyLightboxZoom();
+});
+$("lightboxFit").addEventListener("click", () => {
+  lightboxZoom.mode = "fit"; applyLightboxZoom();
+});
+function scrollPreviewToCurrent(){
+  const p = state.pages[state.current];
+  const box = $("bookPreview");
+  if (!p || !box) return;
+  const sec = document.getElementById("pv-page-" + p.num);
+  if (sec) box.scrollTop = Math.max(0, sec.offsetTop - box.offsetTop - 8);
+}
+applyOriginalVisibility();
+
 // ---------- review ----------
 function isCurrent(p){ return state.pages[state.current] === p; }
 function badgeInfo(p){
@@ -2171,11 +2439,9 @@ async function showPage(i){
   $("pageText").value = p.text || "";
   $("prevPage").disabled = state.current === 0;
   $("nextPage").disabled = state.current === state.pages.length - 1;
-  if (!state.kind) { $("pageImg").removeAttribute("src"); return; }
-  try {
-    const canvas = await pageCanvas(p.num, 1000);
-    if (isCurrent(p)) $("pageImg").src = canvas.toDataURL("image/jpeg", 0.8);
-  } catch (e) { /* preview only */ }
+  renderPageStatus();
+  await updateOriginalPanel();
+  if (reviewView === "preview") scrollPreviewToCurrent();
 }
 $("pageSelect").addEventListener("change", e => showPage(parseInt(e.target.value)));
 $("prevPage").addEventListener("click", () => showPage(state.current - 1));
@@ -2905,6 +3171,7 @@ async function openFbProject(id){
   const pagesSnap = await ref.collection("pages").orderBy("num").get();
   const data = deserializeProject(docSnap.data(), pagesSnap.docs.map(d => d.data()));
   state.kind = null; state.pdfDoc = null; state.imageFiles = [];
+  clearOriginalCache();
   state.firebaseProjectId = id;
   $("convertBtn").disabled = true;
   $("fileInfo").textContent = "☁️ Firebase က ပြန်ခေါ်ထားတာ — " +
