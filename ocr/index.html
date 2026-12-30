@@ -108,6 +108,10 @@
   pre.rules{background:#2b2118;color:#fff8ee;border-radius:10px;padding:14px;overflow:auto;
     font-size:.82rem;line-height:1.5;white-space:pre-wrap}
   #fbConfig{min-height:110px;font-family:ui-monospace,monospace;font-size:.85rem}
+  #fbLoginStatus{font-weight:700;margin:14px 0 0}
+  #fbLoginError{display:none;background:var(--warn-bg);border:1.5px solid var(--err);
+    color:var(--err);border-radius:12px;padding:12px 14px;margin:12px 0 0;font-weight:700}
+  #fbLoginError small{display:block;font-weight:400;margin-top:4px;word-break:break-all}
   footer{text-align:center;color:var(--muted);font-size:.9rem;padding:10px}
   a{color:var(--orange-dark)}
   /* header theme toggle + step flow */
@@ -450,12 +454,17 @@
         ကိုယ်ပိုင် config paste လုပ်ထားရင် အဲဒါကို ဦးစားပေးသုံးပြီး
         “မူလ config သုံးရန်” နှိပ်ရင် မူလအတိုင်း ပြန်ဖြစ်မယ်။</p>
     </details>
-    <div id="fbAuth" style="display:none">
+    <div id="fbAuth">
+      <p id="fbLoginStatus" role="status">login အခြေအနေ — Firebase တင်နေပါတယ်…</p>
+      <div id="fbLoginError" role="alert"></div>
       <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0 0">
-        <button class="btn small" id="fbSignInBtn" type="button">Google နဲ့ ဝင်ရန်</button>
+        <button class="btn small" id="fbSignInBtn" type="button" disabled>Firebase တင်နေပါတယ်…</button>
+        <button class="btn secondary small" id="fbRetryBtn" type="button" style="display:none">ပြန်ကြိုးစားရန်</button>
         <button class="btn secondary small" id="fbSignOutBtn" type="button" style="display:none">ထွက်ရန်</button>
         <span id="fbUserInfo"></span>
       </p>
+      <p class="hint">ဖုန်း/tablet မှာဆိုရင် Google page ကို ခဏသွားပြီး ဒီ page ကို
+        ပြန်ရောက်လာမယ် — အဲဒါ ပုံမှန်ပဲ။ ပြန်ရောက်ရင် ကိုယ့် email ပေါ်လာရမယ်။</p>
       <div id="fbActions" style="display:none">
         <label class="check"><input type="checkbox" id="fbAutosave">
           <span>OCR / စာလုံးပေါင်း ပြင်ပြီးတိုင်း Firebase မှာ အလိုအလျောက် သိမ်းရန်</span></label>
@@ -500,7 +509,7 @@ service cloud.firestore {
     <button class="btn" id="exportBarEpub" type="button">📚 EPUB ထုတ်ရန်</button>
   </div>
 </div>
-<footer>Books for you • PDF OCR Web App v0.8 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v0.9 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -2502,28 +2511,81 @@ function chooseFirebaseConfig(savedRaw){
   return {config: DEFAULT_FB_CONFIG, source: "default"};
 }
 const fb = {app: null, auth: null, db: null, user: null, config: null,
-            configSource: "default", initPromise: null};
+            configSource: "default", initPromise: null, initProjectId: null,
+            ready: false, signingIn: false, sdkError: null};
 function fbStatus(t, isErr){
   $("fbStatus").innerHTML = t
     ? '<span class="' + (isErr ? "err" : "ok") + '">' + esc(t) + "</span>" : "";
 }
+/* Login status/error live OUTSIDE the signed-in-only actions area, so they
+   are always visible in the Firebase card (v0.8 hid sign-in errors inside
+   #fbActions, which is display:none until signed in — Myint saw nothing). */
+function setFbLoginStatus(t){
+  const el = $("fbLoginStatus");
+  if (el) el.textContent = t;
+}
+function showFbLoginError(e){
+  const box = $("fbLoginError");
+  if (!box) return;
+  const code = (e && e.code) || "";
+  box.innerHTML = "✘ " + esc(fbErrText(e)) +
+    (code ? "<small>error code: " + esc(code) + "</small>" : "");
+  box.style.display = "block";
+}
+function clearFbLoginError(){
+  const box = $("fbLoginError");
+  if (box) { box.innerHTML = ""; box.style.display = "none"; }
+}
+/* Phones/tablets (incl. iPadOS reporting as Mac) -> redirect flow;
+   signInWithPopup is unreliable/blocked in mobile Safari. */
+function fbShouldUseRedirect(ua, platform, maxTouchPoints){
+  ua = ua || ""; platform = platform || "";
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  if (platform === "MacIntel" && (maxTouchPoints || 0) > 1) return true;
+  return false;
+}
+function fbIsMobile(){
+  return fbShouldUseRedirect(navigator.userAgent, navigator.platform,
+                             navigator.maxTouchPoints);
+}
+/* Popup failures that should fall back to the redirect flow. */
+function fbPopupFallback(code){
+  return ["auth/popup-blocked", "auth/popup-closed-by-user",
+          "auth/cancelled-popup-request",
+          "auth/operation-not-supported-in-this-environment"].includes(code);
+}
 function loadScriptOnce(src){
   return new Promise((resolve, reject) => {
-    if (document.querySelector('script[src="' + src + '"]')) return resolve();
-    const el = document.createElement("script");
-    el.src = src; el.onload = resolve;
-    el.onerror = () => reject(new Error("Firebase SDK တင်မရပါ — internet စစ်ပါ"));
-    document.head.appendChild(el);
+    const existing = document.querySelector('script[src="' + src + '"]');
+    if (existing && existing.dataset.loaded === "1") return resolve();
+    const el = existing || document.createElement("script");
+    el.addEventListener("load", () => { el.dataset.loaded = "1"; resolve(); });
+    el.addEventListener("error", () => {
+      el.remove();  // allow a real retry later
+      reject(new Error("Firebase SDK တင်မရပါ — internet စစ်ပြီး “ပြန်ကြိုးစားရန်” နှိပ်ပါ"));
+    });
+    if (!existing) { el.src = src; document.head.appendChild(el); }
   });
 }
 async function initFirebase(config){
-  if (fb.app && fb.config && fb.config.projectId === config.projectId) return fb.app;
-  if (fb.initPromise) return fb.initPromise;
+  if (fb.ready && fb.auth && fb.config &&
+      fb.config.projectId === config.projectId) return fb.app;
+  if (fb.initPromise) {
+    if (fb.initProjectId === config.projectId) return fb.initPromise;
+    try { await fb.initPromise; } catch (e) {}
+    return initFirebase(config);
+  }
+  fb.initProjectId = config.projectId;
+  fb.sdkError = null;
+  setFbLoginStatus("login အခြေအနေ — Firebase တင်နေပါတယ်…");
+  updateFbAuthUI();
   fb.initPromise = (async () => {
     const base = "https://www.gstatic.com/firebasejs/10.12.2/";
     await loadScriptOnce(base + "firebase-app-compat.js");
     await loadScriptOnce(base + "firebase-auth-compat.js");
     await loadScriptOnce(base + "firebase-firestore-compat.js");
+    if (!window.firebase || !window.firebase.auth)
+      throw new Error("Firebase SDK တင်မရပါ — internet စစ်ပြီး “ပြန်ကြိုးစားရန်” နှိပ်ပါ");
     if (window.firebase.apps.length) {
       try { await window.firebase.app().delete(); } catch (e) {}
     }
@@ -2531,26 +2593,69 @@ async function initFirebase(config){
     fb.auth = window.firebase.auth();
     fb.db = window.firebase.firestore();
     fb.config = config;
+    try {
+      await fb.auth.setPersistence(
+        window.firebase.auth.Auth.Persistence.LOCAL);
+    } catch (e) { /* persistence is best-effort */ }
     fb.auth.onAuthStateChanged(user => {
       fb.user = user;
+      if (user) clearFbLoginError();
       updateFbAuthUI();
       if (user) listFbProjects().catch(e => fbStatus(fbErrText(e), true));
     });
+    fb.ready = true;
+    updateFbAuthUI();
+    /* Returning from signInWithRedirect: surface result/error visibly. */
+    try {
+      const result = await fb.auth.getRedirectResult();
+      if (result && result.user) {
+        fb.user = result.user;
+        clearFbLoginError();
+        setFbLoginStatus("login အခြေအနေ — ✔ ဝင်ထားပါတယ်: " +
+          (result.user.email || ""));
+        updateFbAuthUI();
+      }
+    } catch (e) {
+      showFbLoginError(e);
+      setFbLoginStatus("login အခြေအနေ — မဝင်ရသေးပါ");
+    }
     return fb.app;
   })();
   try { return await fb.initPromise; }
-  finally { fb.initPromise = null; }
+  catch (e) {
+    fb.ready = false;
+    fb.sdkError = e;
+    showFbLoginError(e);
+    setFbLoginStatus("login အခြေအနေ — Firebase တင်မရပါ");
+    updateFbAuthUI();
+    throw e;
+  } finally { fb.initPromise = null; fb.initProjectId = null; }
 }
 function updateFbAuthUI(){
-  const hasConfig = !!fb.config;
-  $("fbAuth").style.display = hasConfig ? "block" : "none";
+  $("fbAuth").style.display = "block";
   $("clearFbConfigBtn").style.display =
     fb.configSource === "saved" ? "" : "none";
-  $("fbSignInBtn").style.display = fb.user ? "none" : "";
+  const signInBtn = $("fbSignInBtn");
+  signInBtn.style.display = fb.user ? "none" : "";
+  signInBtn.disabled = !fb.ready || fb.signingIn;
+  signInBtn.textContent = fb.signingIn ? "Google ဝင်နေပါတယ်…"
+    : fb.ready ? "Google နဲ့ ဝင်ရန်" : "Firebase တင်နေပါတယ်…";
+  $("fbRetryBtn").style.display =
+    (!fb.ready && fb.sdkError && !fb.user) ? "" : "none";
   $("fbSignOutBtn").style.display = fb.user ? "" : "none";
   $("fbActions").style.display = fb.user ? "block" : "none";
   $("fbUserInfo").textContent = fb.user
     ? "✔ " + (fb.user.email || fb.user.displayName || "ဝင်ထားပါတယ်") : "";
+  if (fb.user) {
+    setFbLoginStatus("login အခြေအနေ — ✔ ဝင်ထားပါတယ်: " +
+      (fb.user.email || fb.user.displayName || ""));
+  } else if (fb.signingIn) {
+    setFbLoginStatus("login အခြေအနေ — Google ဝင်နေပါတယ်…");
+  } else if (fb.ready) {
+    setFbLoginStatus("login အခြေအနေ — မဝင်ရသေးပါ");
+  } else if (!fb.sdkError) {
+    setFbLoginStatus("login အခြေအနေ — Firebase တင်နေပါတယ်…");
+  }
   if (!fb.user)
     $("projectList").innerHTML = '<p class="hint">Google နဲ့ ဝင်ပြီးရင် ဒီမှာ ပေါ်လာမယ်။</p>';
 }
@@ -2559,7 +2664,11 @@ function fbErrText(e){
   if (code === "auth/unauthorized-domain")
     return "ဒီ domain ကို Firebase မှာ ခွင့်မပြုထားသေးပါ — Firebase console → Authentication → Settings → Authorized domains မှာ myintaungicloud-spec.github.io ထည့်ပါ။";
   if (code === "auth/popup-blocked")
-    return "Sign-in popup ကို browser က ပိတ်ထားတယ် — popup ခွင့်ပြုပြီး ပြန်ကြိုးစားပါ။";
+    return "Sign-in popup ကို browser က ပိတ်ထားတယ် — redirect နည်းနဲ့ ပြန်ကြိုးစားနေပါတယ်။";
+  if (code === "auth/operation-not-supported-in-this-environment")
+    return "ဒီ browser မှာ popup sign-in မရပါ — redirect နည်းနဲ့ ပြန်ကြိုးစားနေပါတယ်။";
+  if (code === "auth/web-storage-unsupported")
+    return "Browser က storage ပိတ်ထားလို့ login မရပါ — private/incognito mode ပိတ်ပြီး ပြန်ဝင်ပါ။";
   if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request")
     return "Sign-in ကို ပိတ်လိုက်ပါတယ် — ပြန်ဝင်ကြည့်ပါ။";
   if (code === "auth/operation-not-allowed")
@@ -2579,22 +2688,27 @@ $("saveFbConfigBtn").addEventListener("click", async () => {
     return;
   }
   out.textContent = "ချိတ်နေပါတယ်…";
+  clearFbLoginError();
   try {
     localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(parsed.config));
     fb.configSource = "saved";
+    fb.ready = false; fb.user = null; fb.auth = null;
     await initFirebase(parsed.config);
     updateFbAuthUI();
     out.innerHTML = '<span class="ok">✔ Firebase ချိတ်ပြီးပြီ (project: ' +
       esc(parsed.config.projectId) + ") — အခု Google နဲ့ ဝင်ပါ</span>";
   } catch (e) {
     out.innerHTML = '<span class="err">✘ ' + esc(fbErrText(e)) + "</span>";
+    showFbLoginError(e);
   }
+  updateFbAuthUI();
 });
 $("clearFbConfigBtn").addEventListener("click", async () => {
   try { localStorage.removeItem(FB_CONFIG_KEY); } catch (e) {}
   $("fbConfig").value = "";
   fb.configSource = "default";
-  fb.user = null;
+  fb.user = null; fb.ready = false;
+  clearFbLoginError();
   if (fb.auth) { try { await fb.auth.signOut(); } catch (e) {} }
   try {
     await initFirebase(DEFAULT_FB_CONFIG);
@@ -2604,21 +2718,66 @@ $("clearFbConfigBtn").addEventListener("click", async () => {
   } catch (e) {
     $("fbConfigStatus").innerHTML =
       '<span class="err">✘ ' + esc(fbErrText(e)) + "</span>";
+    showFbLoginError(e);
   }
   updateFbAuthUI();
 });
-$("fbSignInBtn").addEventListener("click", async () => {
-  fbStatus("Google sign-in ဖွင့်နေပါတယ်…");
+async function fbGoogleProvider(){
+  const provider = new window.firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({prompt: "select_account"});
+  return provider;
+}
+async function fbSignIn(){
+  if (fb.signingIn) return;
+  fb.signingIn = true;
+  clearFbLoginError();
+  updateFbAuthUI();
   try {
-    if (!fb.auth) await initFirebase(fb.config || DEFAULT_FB_CONFIG);
-    const provider = new window.firebase.auth.GoogleAuthProvider();
-    await fb.auth.signInWithPopup(provider);
-    fbStatus("");
-  } catch (e) { fbStatus(fbErrText(e), true); }
+    if (!fb.ready || !fb.auth)
+      await initFirebase(fb.config || DEFAULT_FB_CONFIG);
+    const provider = await fbGoogleProvider();
+    if (fbIsMobile()) {
+      setFbLoginStatus("login အခြေအနေ — Google page ကို သွားနေပါတယ်… " +
+        "Gmail ရွေးပြီးရင် ဒီ page ကို ပြန်ရောက်လာမယ်");
+      await fb.auth.signInWithRedirect(provider);
+      return;  // page navigates away; result handled on return
+    }
+    try {
+      await fb.auth.signInWithPopup(provider);
+    } catch (e) {
+      if (!fbPopupFallback(e && e.code)) throw e;
+      setFbLoginStatus("login အခြေအနေ — popup မရလို့ Google page ကို " +
+        "သွားနေပါတယ်… Gmail ရွေးပြီးရင် ဒီ page ကို ပြန်ရောက်လာမယ်");
+      await fb.auth.signInWithRedirect(provider);
+      return;
+    }
+    clearFbLoginError();
+  } catch (e) {
+    showFbLoginError(e);
+    setFbLoginStatus("login အခြေအနေ — မဝင်ရသေးပါ");
+  } finally {
+    fb.signingIn = false;
+    updateFbAuthUI();
+  }
+}
+$("fbSignInBtn").addEventListener("click", fbSignIn);
+$("fbRetryBtn").addEventListener("click", async () => {
+  clearFbLoginError();
+  fb.sdkError = null;
+  updateFbAuthUI();
+  try {
+    await initFirebase(fb.config || DEFAULT_FB_CONFIG);
+    updateFbAuthUI();
+  } catch (e) { /* error already shown prominently by initFirebase */ }
 });
 $("fbSignOutBtn").addEventListener("click", async () => {
-  try { await fb.auth.signOut(); fbStatus("ထွက်ပြီးပြီ"); }
-  catch (e) { fbStatus(fbErrText(e), true); }
+  try {
+    await fb.auth.signOut();
+    fb.user = null;
+    clearFbLoginError();
+    fbStatus("ထွက်ပြီးပြီ");
+  } catch (e) { showFbLoginError(e); }
+  updateFbAuthUI();
 });
 $("fbAutosave").checked = localStorage.getItem("bfy_fb_autosave") === "1";
 $("fbAutosave").addEventListener("change", e =>
@@ -2789,6 +2948,8 @@ async function deleteFbProject(id, title){
     .catch(e => {
       $("fbConfigStatus").innerHTML =
         '<span class="err">✘ ' + esc(fbErrText(e)) + "</span>";
+      showFbLoginError(e);  // visible, not only in collapsed details
+      updateFbAuthUI();
     });
 })();
 
