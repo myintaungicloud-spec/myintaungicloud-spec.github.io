@@ -220,22 +220,28 @@
 
   <section class="card" id="firebaseCard">
     <h2>၆။ Firebase — လုပ်ထားတာတွေ သိမ်း / ပြန်ခေါ်ရန်</h2>
-    <p class="hint">Firebase ချိတ်ထားရင် OCR ပြီးသား စာသားတွေကို ကိုယ့် Google account
-      အောက်မှာ သိမ်းထားပြီး နောက်မှ ပြန်ခေါ်ကာ EPUB/DOCX ပြန်ထုတ်လို့ရတယ်။
-      သိမ်းတာက <b>စာသားပဲ</b>မို့ free Spark plan နဲ့ လုံလောက်တယ်၊ card မလိုဘူး။
-      EPUB/DOCX ဖိုင်တွေကိုတော့ သိမ်းမထားဘဲ ပြန်ခေါ်တဲ့အခါ စာသားကနေ အသစ် ပြန်ထုတ်ပေးတယ်။</p>
-    <div id="fbSetup">
-      <label for="fbConfig">firebaseConfig (Firebase console က copy ကူးပြီး paste လုပ်ပါ)</label>
+    <p class="hint">✔ <b>Firebase ချိတ်ပြီးသား</b> — “Booksforyou” project (free Spark plan၊
+      card မလို) ကို app ထဲမှာ ထည့်ထားပြီးသားမို့ config paste လုပ်စရာ မလိုဘူး။
+      OCR ပြီးသား စာသားတွေကို ကိုယ့် Google account အောက်မှာ သိမ်းထားပြီး
+      နောက်မှ ပြန်ခေါ်ကာ EPUB/DOCX ပြန်ထုတ်လို့ရတယ်။
+      သိမ်းတာက <b>စာသားပဲ</b>ဖြစ်ပြီး EPUB/DOCX ဖိုင်တွေကိုတော့
+      ပြန်ခေါ်တဲ့အခါ စာသားကနေ အသစ် ပြန်ထုတ်ပေးတယ်။</p>
+    <p class="hint"><b>သုံးနည်း:</b> ၁။ အောက်က “Google နဲ့ ဝင်ရန်” နှိပ်ပြီး ကိုယ့် Gmail ရွေးပါ
+      ၂။ OCR ပြီးရင် “☁️ Firebase မှာ သိမ်းရန်” နှိပ်ပါ
+      ၃။ နောက်မှ “သိမ်းထားတဲ့ file များ” ကနေ ပြန်ခေါ်ပြီး EPUB/DOCX ထုတ်ပါ။</p>
+    <details id="fbSetup">
+      <summary>အဆင့်မြင့် — ကိုယ်ပိုင် firebaseConfig သုံးရန် (မလိုအပ်ပါ)</summary>
+      <label for="fbConfig">firebaseConfig (ကိုယ့် project သီးသန့် သုံးချင်မှသာ paste လုပ်ပါ)</label>
       <textarea id="fbConfig" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
       <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0 0">
         <button class="btn secondary small" id="saveFbConfigBtn" type="button">Firebase ချိတ်ရန်</button>
-        <button class="btn secondary small" id="clearFbConfigBtn" type="button" style="display:none">config ဖျက်ရန်</button>
+        <button class="btn secondary small" id="clearFbConfigBtn" type="button" style="display:none">မူလ config သုံးရန်</button>
         <span id="fbConfigStatus"></span>
       </p>
-      <p class="hint" id="fbNoConfigHint">Config မရှိသေးရင် Firebase project အရင် ဆောက်ရမယ်
-        (အောက်က “Firebase ဆောက်နည်း” ကို ကြည့်ပါ)။ Firebase မချိတ်ထားလည်း
-        OCR / EPUB / DOCX အကုန် ပုံမှန် သုံးလို့ရတယ်။</p>
-    </div>
+      <p class="hint" id="fbNoConfigHint">ပုံမှန်အားဖြင့် မူလ “Booksforyou” project ကိုပဲ သုံးပါတယ်။
+        ကိုယ်ပိုင် config paste လုပ်ထားရင် အဲဒါကို ဦးစားပေးသုံးပြီး
+        “မူလ config သုံးရန်” နှိပ်ရင် မူလအတိုင်း ပြန်ဖြစ်မယ်။</p>
+    </details>
     <div id="fbAuth" style="display:none">
       <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0 0">
         <button class="btn small" id="fbSignInBtn" type="button">Google နဲ့ ဝင်ရန်</button>
@@ -255,19 +261,14 @@
       </div>
     </div>
     <details>
-      <summary>Firebase ဆောက်နည်း + Security Rules (တစ်ခါပဲ လုပ်ရမယ်)</summary>
-      <ol class="hint" style="padding-left:22px">
-        <li><a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a>
-          မှာ Google account နဲ့ ဝင်ပြီး project အသစ် ဆောက်ပါ (Google Analytics ပိတ်ထားလို့ရတယ်၊ free Spark plan ပဲ ထားပါ — Blaze/card မလိုပါ)</li>
-        <li><b>Build → Firestore Database → Create database</b> (Production mode၊ location က asia-southeast1 ဆိုရင် ကောင်းတယ်)</li>
-        <li><b>Build → Authentication → Get started → Sign-in method → Google</b> ကို enable လုပ်ပါ။
-          ပြီးရင် <b>Authentication → Settings → Authorized domains</b> မှာ
-          <b>myintaungicloud-spec.github.io</b> ထည့်ပါ</li>
-        <li><b>Project settings → Your apps → Web (&lt;/&gt;)</b> မှာ app register လုပ်ပြီး
-          <b>firebaseConfig</b> ကို copy ကူးကာ အပေါ်က အကွက်မှာ paste လုပ်ပါ</li>
-        <li><b>Firestore → Rules</b> မှာ အောက်က rules ကို paste လုပ်ပြီး Publish လုပ်ပါ
-          (ကိုယ့်ဒေတာကို ကိုယ်ပဲ ဖတ်/ရေးလို့ရအောင်)</li>
-      </ol>
+      <summary>Firebase အချက်အလက် + Security Rules</summary>
+      <ul class="hint" style="padding-left:22px">
+        <li>Project: <b>Booksforyou</b> (booksforyou-epub) — free Spark plan၊ ဆောက်ပြီးသား</li>
+        <li>Firestore: asia-southeast1 (Singapore)၊ Production mode</li>
+        <li>Google sign-in ဖွင့်ပြီးသား၊ ဒီ website domain ကို ခွင့်ပြုပြီးသား</li>
+        <li>အောက်က Security Rules ကို Publish လုပ်ပြီးသား —
+          ကိုယ့်ဒေတာကို ကိုယ်ပဲ ဖတ်/ရေးလို့ရတယ်</li>
+      </ul>
       <pre class="rules" id="fbRules">rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -284,7 +285,7 @@ service cloud.firestore {
   </section>
 
 </main>
-<footer>Books for you • PDF OCR Web App v0.4 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v0.5 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -1602,13 +1603,34 @@ $("exportDocx").addEventListener("click", () => doExport("docx"));
 $("exportBoth").addEventListener("click", () => doExport("both"));
 
 // ---------- Firebase save / recall (optional, config-driven) ----------
-/* No Firebase project is baked in: Myint pastes his public firebaseConfig
-   (not a secret) once; it is kept in localStorage and the compat SDKs are
-   loaded from Google's CDN only then. Book texts live in Firestore under
+/* Myint's Firebase project "Booksforyou" (booksforyou-epub, Spark free) is
+   baked in as the default: the public web firebaseConfig is not a secret —
+   security comes from Google Auth + own-data-only Firestore rules. A config
+   Myint pastes himself (advanced section) is kept in localStorage and wins
+   over the default; "မူလ config သုံးရန်" resets to the default. Compat SDKs
+   load from Google's CDN on page load. Book texts live in Firestore under
    users/{uid}/projects/{id}/pages/{n}; EPUB/DOCX are regenerated from the
    recalled text, so no Firebase Storage (Blaze/card) is needed. */
 const FB_CONFIG_KEY = "bfy_firebase_config";
-const fb = {app: null, auth: null, db: null, user: null, config: null, initPromise: null};
+const DEFAULT_FB_CONFIG = {
+  apiKey: "AIzaSyD5aZVvXf5r2f7C5s-2TgGz8gqJ6p5QyN8",
+  authDomain: "booksforyou-epub.firebaseapp.com",
+  projectId: "booksforyou-epub",
+  storageBucket: "booksforyou-epub.firebasestorage.app",
+  messagingSenderId: "223179342987",
+  appId: "1:223179342987:web:0abda25aed63a8b2baf7b3",
+  measurementId: "G-7N2C0Q5L3M"
+};
+/* Saved (pasted) config wins; otherwise the built-in default. */
+function chooseFirebaseConfig(savedRaw){
+  if (savedRaw) {
+    const parsed = parseFirebaseConfig(savedRaw);
+    if (parsed.ok) return {config: parsed.config, source: "saved"};
+  }
+  return {config: DEFAULT_FB_CONFIG, source: "default"};
+}
+const fb = {app: null, auth: null, db: null, user: null, config: null,
+            configSource: "default", initPromise: null};
 function fbStatus(t, isErr){
   $("fbStatus").innerHTML = t
     ? '<span class="' + (isErr ? "err" : "ok") + '">' + esc(t) + "</span>" : "";
@@ -1650,8 +1672,8 @@ async function initFirebase(config){
 function updateFbAuthUI(){
   const hasConfig = !!fb.config;
   $("fbAuth").style.display = hasConfig ? "block" : "none";
-  $("clearFbConfigBtn").style.display = hasConfig ? "" : "none";
-  $("fbNoConfigHint").style.display = hasConfig ? "none" : "";
+  $("clearFbConfigBtn").style.display =
+    fb.configSource === "saved" ? "" : "none";
   $("fbSignInBtn").style.display = fb.user ? "none" : "";
   $("fbSignOutBtn").style.display = fb.user ? "" : "none";
   $("fbActions").style.display = fb.user ? "block" : "none";
@@ -1687,6 +1709,7 @@ $("saveFbConfigBtn").addEventListener("click", async () => {
   out.textContent = "ချိတ်နေပါတယ်…";
   try {
     localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(parsed.config));
+    fb.configSource = "saved";
     await initFirebase(parsed.config);
     updateFbAuthUI();
     out.innerHTML = '<span class="ok">✔ Firebase ချိတ်ပြီးပြီ (project: ' +
@@ -1695,18 +1718,27 @@ $("saveFbConfigBtn").addEventListener("click", async () => {
     out.innerHTML = '<span class="err">✘ ' + esc(fbErrText(e)) + "</span>";
   }
 });
-$("clearFbConfigBtn").addEventListener("click", () => {
+$("clearFbConfigBtn").addEventListener("click", async () => {
   try { localStorage.removeItem(FB_CONFIG_KEY); } catch (e) {}
   $("fbConfig").value = "";
-  fb.config = null; fb.user = null;
-  if (fb.auth) fb.auth.signOut().catch(() => {});
+  fb.configSource = "default";
+  fb.user = null;
+  if (fb.auth) { try { await fb.auth.signOut(); } catch (e) {} }
+  try {
+    await initFirebase(DEFAULT_FB_CONFIG);
+    fb.config = DEFAULT_FB_CONFIG;
+    $("fbConfigStatus").innerHTML =
+      '<span class="ok">✔ မူလ “Booksforyou” project ကို ပြန်သုံးနေပြီ — Google နဲ့ ဝင်ပါ</span>';
+  } catch (e) {
+    $("fbConfigStatus").innerHTML =
+      '<span class="err">✘ ' + esc(fbErrText(e)) + "</span>";
+  }
   updateFbAuthUI();
-  $("fbConfigStatus").textContent = "config ဖျက်ပြီးပြီ";
 });
 $("fbSignInBtn").addEventListener("click", async () => {
-  if (!fb.auth) return;
   fbStatus("Google sign-in ဖွင့်နေပါတယ်…");
   try {
+    if (!fb.auth) await initFirebase(fb.config || DEFAULT_FB_CONFIG);
     const provider = new window.firebase.auth.GoogleAuthProvider();
     await fb.auth.signInWithPopup(provider);
     fbStatus("");
@@ -1869,15 +1901,18 @@ async function deleteFbProject(id, title){
   fbStatus("✔ ဖျက်ပြီးပြီ");
   listFbProjects().catch(() => {});
 }
-/* Restore a previously pasted config on load (SDK loads only if present). */
+/* Init on load with the saved override config if present, else the built-in
+   "Booksforyou" default — sign-in works out of the box, nothing to paste. */
 (function initFirebaseFromStorage(){
   let saved = null;
   try { saved = localStorage.getItem(FB_CONFIG_KEY); } catch (e) {}
-  if (!saved) { updateFbAuthUI(); return; }
-  const parsed = parseFirebaseConfig(saved);
-  if (!parsed.ok) { updateFbAuthUI(); return; }
-  $("fbConfig").value = JSON.stringify(parsed.config, null, 2);
-  initFirebase(parsed.config)
+  const chosen = chooseFirebaseConfig(saved);
+  fb.config = chosen.config;
+  fb.configSource = chosen.source;
+  if (chosen.source === "saved")
+    $("fbConfig").value = JSON.stringify(chosen.config, null, 2);
+  updateFbAuthUI();
+  initFirebase(chosen.config)
     .then(() => updateFbAuthUI())
     .catch(e => {
       $("fbConfigStatus").innerHTML =
