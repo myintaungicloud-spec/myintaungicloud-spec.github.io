@@ -566,6 +566,7 @@
         “မူလ config သုံးရန်” နှိပ်ရင် မူလအတိုင်း ပြန်ဖြစ်မယ်။</p>
     </details>
     <div id="fbAuth">
+      <p id="fbConfigNotice" class="hint" style="display:none"></p>
       <p id="fbLoginStatus" role="status">login အခြေအနေ — Firebase တင်နေပါတယ်…</p>
       <div id="fbLoginError" role="alert"></div>
       <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0 0">
@@ -633,7 +634,7 @@ service cloud.firestore {
   </div>
   <img id="lightboxImg" class="fit" alt="မူရင်း PDF စာမျက်နှာပုံ အကြီး">
 </div>
-<footer>Books for you • PDF OCR Web App v1.4 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v1.5 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -3388,20 +3389,39 @@ $("exportBoth").addEventListener("click", () => doExport("both"));
    users/{uid}/projects/{id}/pages/{n}; EPUB/DOCX are regenerated from the
    recalled text, so no Firebase Storage (Blaze/card) is needed. */
 const FB_CONFIG_KEY = "bfy_firebase_config";
+/* Verified against Firebase Console 2026-12-30 (v1.5). The previous
+   embedded config had a wrong apiKey/sender/appId, which Google rejected
+   ("API key not valid") — that was why Google sign-in never worked. */
 const DEFAULT_FB_CONFIG = {
-  apiKey: "AIzaSyD5aZVvXf5r2f7C5s-2TgGz8gqJ6p5QyN8",
+  apiKey: "AIzaSyCUFgBeXvYrMyOWMiaU_pIGq8LbQnAUK5s",
   authDomain: "booksforyou-epub.firebaseapp.com",
   projectId: "booksforyou-epub",
   storageBucket: "booksforyou-epub.firebasestorage.app",
-  messagingSenderId: "223179342987",
-  appId: "1:223179342987:web:0abda25aed63a8b2baf7b3",
-  measurementId: "G-7N2C0Q5L3M"
+  messagingSenderId: "22344802247",
+  appId: "1:22344802247:web:47e44e43b8b8d600f103e2",
+  measurementId: "G-VW3VP968K0"
 };
-/* Saved (pasted) config wins; otherwise the built-in default. */
+/* The wrong apiKey shipped before v1.5 — only used to recognise and
+   discard a stale saved override (see chooseFirebaseConfig). */
+const OLD_WRONG_FB_API_KEY = "AIzaSyD5aZVvXf5r2f7C5s-2TgGz8gqJ6p5QyN8";
+/* Saved (pasted) config wins; otherwise the built-in default.
+   Migration (v1.5): a saved override for this same project whose apiKey
+   is the old wrong one (or any key differing from the verified default)
+   is stale — discard it and use the default, flagging migrated:true so
+   the caller clears localStorage and shows a notice. A saved config for
+   a DIFFERENT project is the user's own choice and is kept. */
 function chooseFirebaseConfig(savedRaw){
   if (savedRaw) {
     const parsed = parseFirebaseConfig(savedRaw);
-    if (parsed.ok) return {config: parsed.config, source: "saved"};
+    if (parsed.ok) {
+      const c = parsed.config;
+      if (c.projectId === DEFAULT_FB_CONFIG.projectId &&
+          c.apiKey !== DEFAULT_FB_CONFIG.apiKey)
+        return {config: DEFAULT_FB_CONFIG, source: "default",
+                migrated: true,
+                migratedOldKey: c.apiKey === OLD_WRONG_FB_API_KEY};
+      return {config: c, source: "saved"};
+    }
   }
   return {config: DEFAULT_FB_CONFIG, source: "default"};
 }
@@ -3837,6 +3857,15 @@ async function deleteFbProject(id, title){
   const chosen = chooseFirebaseConfig(saved);
   fb.config = chosen.config;
   fb.configSource = chosen.source;
+  if (chosen.migrated) {
+    try { localStorage.removeItem(FB_CONFIG_KEY); } catch (e) {}
+    const notice = $("fbConfigNotice");
+    if (notice) {
+      notice.textContent = "✔ Firebase config အမှားဟောင်းကို ဖယ်ပြီး " +
+        "config အမှန်နဲ့ အစားထိုးပြီးပြီ — “Google နဲ့ ဝင်ရန်” ကို ပြန်နှိပ်ကြည့်ပါ။";
+      notice.style.display = "block";
+    }
+  }
   if (chosen.source === "saved")
     $("fbConfig").value = JSON.stringify(chosen.config, null, 2);
   updateFbAuthUI();
