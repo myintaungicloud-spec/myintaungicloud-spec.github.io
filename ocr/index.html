@@ -72,6 +72,14 @@
   .btn.danger{background:var(--err);box-shadow:none}
   .btn.small{padding:8px 16px;font-size:.95rem}
   .hint{color:var(--muted);font-size:.92rem}
+  .presetrow{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0 6px}
+  .presetrow .btn{flex:1;min-width:210px;padding:15px 14px}
+  #qualityBanner{display:none;background:var(--note);border:2px solid var(--orange);
+    border-radius:14px;padding:14px;margin:14px 0;font-weight:700}
+  #qualityBanner .row{margin-top:10px}
+  #correctNotice{display:none;background:var(--note);border:2px solid var(--orange);
+    border-radius:14px;padding:14px;margin:0 0 12px;font-weight:700}
+  #correctNotice .btn{margin-top:10px}
   .note{background:var(--note);border:1px solid var(--note-border);border-radius:10px;padding:10px 14px;font-size:.95rem}
   .filepick{border:2.5px dashed var(--orange);border-radius:14px;padding:22px;text-align:center;
     background:var(--pick);cursor:pointer}
@@ -312,14 +320,31 @@
     <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off">
     <p class="hint">Free key ရယူရန် — <a href="https://aistudio.google.com" target="_blank" rel="noopener">aistudio.google.com</a>
       မှာ Google account နဲ့ ဝင်ပြီး <b>“Get API key” → “Create API key”</b> နှိပ်ပါ။ ပိုက်ဆံမကုန်ပါ၊ card မလိုပါ။</p>
+    <div id="qualityBanner" role="status">
+      🎯 စာလုံးပေါင်း မှားများရင် <b>အရည်အသွေး mode</b> သုံးပါ —
+      ပိုကောင်းတဲ့ model + စာလုံးပေါင်း အလိုအလျောက် ပြင်တာနဲ့
+      စာလုံးပေါင်း အများကြီး ပိုမှန်မယ် (နှေးနည်းနည်းနဲ့ quota ပိုကုန်မယ်)။
+      <div class="row">
+        <button class="btn" id="qualityBannerApplyBtn" type="button">🎯 အရည်အသွေး mode သုံးရန်</button>
+        <button class="btn secondary" id="qualityBannerDismissBtn" type="button">မလိုသေးပါ</button>
+      </div>
+    </div>
+    <div class="presetrow" role="group" aria-label="Scan အရည်အသွေး ရွေးရန်">
+      <button class="btn" id="qualityPresetBtn" type="button">🎯 စာလုံးပေါင်း မှန်အောင် (အရည်အသွေး)</button>
+      <button class="btn secondary" id="fastPresetBtnProminent" type="button">⚡ မြန်အောင်</button>
+    </div>
+    <p class="hint">🎯 <b>အရည်အသွေး</b> — နှေးပြီး quota ပိုကုန်ပေမယ့် စာလုံးပေါင်း
+      အများကြီး ပိုမှန်တယ် (အကြံပြု)။ ⚡ <b>မြန်အောင်</b> — မြန်ပြီး quota သက်သာပေမယ့်
+      စာလုံးပေါင်း အမှား ပိုများနိုင်တယ်။ စာအုပ်အရှည်ကြီး မစခင်
+      <b>၅–၁၀ မျက်နှာ အရင် စမ်းကြည့်ပါ</b>။</p>
     <details id="advancedSettings">
       <summary>⚙️ အဆင့်မြင့် setting (model / batch) — မလိုရင် မဖွင့်ပါနဲ့</summary>
     <div class="row">
       <div>
         <label for="modelSelect">Model</label>
         <select id="modelSelect">
-          <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (အမြန် — စာအုပ်ကြီးများအတွက် အကြံပြု)</option>
-          <option value="gemini-3.8-flash">gemini-3.8-flash (အရည်အသွေး အကောင်းဆုံး — နှေးနိုင်၊ server အလုပ်များတတ်)</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (အမြန် — စာလုံးပေါင်း အမှား ပိုများနိုင်)</option>
+          <option value="gemini-3.8-flash" selected>gemini-3.8-flash (🎯 အရည်အသွေး အကောင်းဆုံး — စာလုံးပေါင်း အမှန်ဆုံး၊ နှေးနိုင်)</option>
           <option value="custom">ကိုယ်တိုင် ရိုက်ထည့်ရန်…</option>
         </select>
       </div>
@@ -336,8 +361,8 @@
         <label for="batchSize">တစ်ခါပို့ရင် စာမျက်နှာ ဘယ်နှစ် မျက်နှာ (batch)</label>
         <select id="batchSize">
           <option value="1">၁ မျက်နှာ (နှေးတယ်)</option>
-          <option value="2">၂ မျက်နှာ</option>
-          <option value="4" selected>၄ မျက်နှာ (အကြံပြု — request ၄ ဆ သက်သာ)</option>
+          <option value="2" selected>၂ မျက်နှာ (🎯 အရည်အသွေး — အကြံပြု)</option>
+          <option value="4">၄ မျက်နှာ (⚡ အမြန် — request သက်သာ)</option>
           <option value="6">၆ မျက်နှာ (အမြန်ဆုံး)</option>
         </select>
       </div>
@@ -430,6 +455,11 @@
       <button class="btn secondary" id="toggleOriginalPanelBtn" type="button" aria-pressed="true">📄 မူရင်းပုံ ဖျောက်ရန်</button>
       <button class="btn" id="correctAllBtn" type="button">✏️ စာလုံးပေါင်း အကုန်ပြင်ရန်</button>
     </div>
+    <div id="correctNotice" role="status">
+      <span id="correctNoticeText"></span><br>
+      <button class="btn" id="correctNoticeBtn" type="button">✏️ စာလုံးပေါင်း ပြန်ပြင်ရန်</button>
+      <span class="hint"> ပြန် scan စရာ မလိုပါ — scan ပြီးသား စာသားကိုပဲ ပြင်ပေးမယ်။</span>
+    </div>
     <div class="pagenav">
       <button class="btn secondary small" id="prevPage" type="button">◀ အရင်</button>
       <span id="pageCounter" aria-live="polite">စာမျက်နှာ – / –</span>
@@ -438,7 +468,7 @@
       <span class="badge pending" id="pageBadge"></span>
       <span class="badge corrected" id="correctedBadge" style="display:none"></span>
       <button class="btn secondary small" id="toggleOriginalBtn" type="button" style="display:none">မူရင်း ပြရန်/သုံးရန်</button>
-      <button class="btn secondary small" id="retryPage" type="button" style="display:none">Gemini နဲ့ ပြန် scan ရန်</button>
+      <button class="btn secondary small" id="retryPage" type="button" style="display:none" title="လက်ရှိ setting (🎯 အရည်အသွေး mode ဆိုရင် အရည်အသွေး model) နဲ့ ပြန် scan မယ်">Gemini နဲ့ ပြန် scan ရန် (လက်ရှိ setting)</button>
     </div>
     <div class="comparegrid" id="compareGrid">
       <div id="originalPanel">
@@ -587,7 +617,7 @@ service cloud.firestore {
   </div>
   <img id="lightboxImg" class="fit" alt="မူရင်း PDF စာမျက်နှာပုံ အကြီး">
 </div>
-<footer>Books for you • PDF OCR Web App v1.2 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v1.3 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -600,15 +630,26 @@ if (window.pdfjsLib) {
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
 
+/* Shared accuracy rules for every OCR request (single + batch). */
+const OCR_RULES =
+  "Transcribe ALL text exactly as printed, in correct Myanmar Unicode spelling. " +
+  "Read every character carefully. Pay special attention to easily confused " +
+  "Myanmar letters and marks: ဋ vs ဍ, ဏ vs န, ဿ and stacked (ပါဌ်ဆင့်) " +
+  "consonants, kinzi (င်္ခ as in အင်္ဂလိပ်), ေှ vs ှ, -ိ vs -ီ, -ု vs -ူ, " +
+  "-့ vs -း, ြ vs ျ, -င် vs -ငျ်, and tone marks. Choose the spelling that " +
+  "is the real Myanmar word in context. Preserve the author's printed " +
+  "spelling, including old literary spellings such as တယောက်, တခု and " +
+  "ဒါပေမယ့် — do NOT modernize them. Preserve paragraph breaks (blank line " +
+  "between paragraphs), dialogue and punctuation (။ ၊) exactly. Keep " +
+  "chapter/section headings on their own line, separated by blank lines. " +
+  "Join words split across printed lines within a paragraph. Keep English " +
+  "words, names and numbers exactly as printed. Omit page numbers, running " +
+  "heads (book/chapter title repeated at the top of the page) and publisher " +
+  "footer lines at the bottom. Do not translate, paraphrase, summarize, " +
+  "invent missing text, or add commentary or markdown.";
 const PROMPT =
-  "Transcribe ALL text on this scanned Myanmar book page exactly as printed, " +
-  "in Myanmar Unicode. Preserve paragraph breaks (blank line between paragraphs) " +
-  "and dialogue. Keep chapter/section headings on their own line, separated by " +
-  "blank lines. Join words that are split across printed lines within a paragraph. " +
-  "Keep any English words, names and numbers exactly as printed. " +
-  "Omit page numbers and running headers/footers. " +
-  "Do not translate, do not summarize, do not correct the author's spelling, " +
-  "and do not add any commentary or markdown. Output only the transcribed text.";
+  "Transcribe this scanned Myanmar book page. " + OCR_RULES +
+  " Output only the transcribed text.";
 
 const APOLOGY_PARAS = [
   {text:"စာအုပ်တိုက်နှင့် မူပိုင်ခွင့်ပိုင်ရှင်များသို့ လေးစားစွာ တောင်းပန်ခြင်း", cls:"ap-title"},
@@ -661,7 +702,7 @@ function syncModelUI(){
   $("customModelWrap").style.display = $("modelSelect").value === "custom" ? "" : "none";
   localStorage.setItem("bfy_model", $("modelSelect").value);
 }
-$("modelSelect").addEventListener("change", () => { syncModelUI(); state.sessionModel = null; updateEstimate(); }); syncModelUI();
+$("modelSelect").addEventListener("change", () => { syncModelUI(); state.sessionModel = null; updateEstimate(); if (typeof updateQualityBanner === "function") updateQualityBanner(); }); syncModelUI();
 $("customModel").addEventListener("input", e =>
   localStorage.setItem("bfy_custom_model", e.target.value.trim()));
 function currentModel(){
@@ -693,36 +734,83 @@ $("autoCorrect").addEventListener("change", e => {
   localStorage.setItem("bfy_auto_correct", e.target.checked ? "1" : "0");
   localStorage.setItem("bfy_auto_correct_explicit", "1");
   updateEstimate();
+  if (typeof updateQualityBanner === "function") updateQualityBanner();
 });
 const savedBatch = parseInt(localStorage.getItem("bfy_batch_size"));
 if ([1,2,4,6].includes(savedBatch)) $("batchSize").value = String(savedBatch);
 $("batchSize").addEventListener("change", e => {
   localStorage.setItem("bfy_batch_size", e.target.value);
   updateEstimate();
+  if (typeof updateQualityBanner === "function") updateQualityBanner();
 });
 function currentBatchSize(){
   const n = parseInt($("batchSize").value);
   return [1,2,4,6].includes(n) ? n : 4;
 }
-/* ⚡ Fast preset for big books: flash-lite + 4-page batches + no auto
-   spelling pass (that doubles requests; it can run later, also batched). */
-function applyFastPreset(){
-  $("modelSelect").value = "gemini-3.5-flash-lite"; syncModelUI();
-  $("batchSize").value = "4";
-  localStorage.setItem("bfy_batch_size", "4");
-  $("autoFallback").checked = true;
-  localStorage.setItem("bfy_auto_fallback", "1");
-  $("autoCorrect").checked = false;
-  localStorage.setItem("bfy_auto_correct", "0");
+/* 🎯 Quality vs ⚡ Fast presets (v1.3, spelling accuracy).
+   Quality: best model (503 -> flash-lite fallback), batch 2, spelling
+   correction ON. Fast: flash-lite, batch 4, correction OFF (can run later).
+   New users default to Quality (HTML defaults); saved settings are never
+   silently overridden — a dismissible banner offers Quality instead. */
+const PRESETS = {
+  quality: {model: "gemini-3.8-flash", batch: "2", autoCorrect: true,
+            autoFallback: true},
+  fast:    {model: "gemini-3.5-flash-lite", batch: "4", autoCorrect: false,
+            autoFallback: true}
+};
+function isQualitySettings(model, batch, autoCorrect){
+  return model === PRESETS.quality.model &&
+         parseInt(batch) <= 2 && !!autoCorrect;
+}
+function shouldShowQualityBanner(dismissed, model, batch, autoCorrect){
+  return !dismissed && !isQualitySettings(model, batch, autoCorrect);
+}
+function applyPreset(name){
+  const pr = PRESETS[name];
+  if (!pr) return;
+  $("modelSelect").value = pr.model; syncModelUI();
+  $("batchSize").value = pr.batch;
+  localStorage.setItem("bfy_batch_size", pr.batch);
+  $("autoFallback").checked = pr.autoFallback;
+  localStorage.setItem("bfy_auto_fallback", pr.autoFallback ? "1" : "0");
+  $("autoCorrect").checked = pr.autoCorrect;
+  localStorage.setItem("bfy_auto_correct", pr.autoCorrect ? "1" : "0");
   localStorage.setItem("bfy_auto_correct_explicit", "1");
+  localStorage.setItem("bfy_preset", name);
   state.sessionModel = null;
   updateEstimate();
-  const msg = "⚡ မြန်တဲ့ setting ပြောင်းပြီးပြီ — flash-lite model + ၄ မျက်နှာ batch၊ " +
-    "စာလုံးပေါင်း အလိုအလျောက် ပြင်တာ ပိတ်ထားတယ် (OCR ပြီးမှ “စာလုံးပေါင်း ပြင်ရန်” " +
-    "ခလုတ်နဲ့ batch လိုက် ပြင်လို့ရတယ်)။ အခု “ပြောင်းရန် စတင်ပါ” နှိပ်ပါ။";
+  updateQualityBanner();
+  const msg = name === "quality"
+    ? "🎯 အရည်အသွေး mode ပြောင်းပြီးပြီ — gemini-3.8-flash model + ၂ မျက်နှာ batch + " +
+      "စာလုံးပေါင်း အလိုအလျောက် ပြင်တာ ဖွင့်ထားတယ်။ စာလုံးပေါင်း အများကြီး ပိုမှန်မယ်၊ " +
+      "နှေးနည်းနည်းနဲ့ quota ပိုကုန်မယ်။ အရင် ၅–၁၀ မျက်နှာ စမ်းကြည့်ပါ။"
+    : "⚡ မြန်တဲ့ setting ပြောင်းပြီးပြီ — flash-lite model + ၄ မျက်နှာ batch၊ " +
+      "စာလုံးပေါင်း အလိုအလျောက် ပြင်တာ ပိတ်ထားတယ် (OCR ပြီးမှ “စာလုံးပေါင်း ပြင်ရန်” " +
+      "ခလုတ်နဲ့ batch လိုက် ပြင်လို့ရတယ်)။ စာလုံးပေါင်း အမှား ပိုများနိုင်တယ်။";
   setStatus(msg); log(msg);
 }
+function applyFastPreset(){ applyPreset("fast"); }
+function applyQualityPreset(){ applyPreset("quality"); }
+function updateQualityBanner(){
+  const banner = $("qualityBanner");
+  if (!banner) return;
+  const dismissed = localStorage.getItem("bfy_quality_banner_dismissed") === "1";
+  banner.style.display = shouldShowQualityBanner(
+    dismissed, currentModel(), currentBatchSize(), $("autoCorrect").checked)
+    ? "" : "none";
+}
 $("fastPresetBtn").addEventListener("click", applyFastPreset);
+$("fastPresetBtnProminent").addEventListener("click", applyFastPreset);
+$("qualityPresetBtn").addEventListener("click", applyQualityPreset);
+$("qualityBannerApplyBtn").addEventListener("click", () => {
+  localStorage.setItem("bfy_quality_banner_dismissed", "1");
+  applyQualityPreset();
+});
+$("qualityBannerDismissBtn").addEventListener("click", () => {
+  localStorage.setItem("bfy_quality_banner_dismissed", "1");
+  updateQualityBanner();
+});
+updateQualityBanner();
 
 // ---------- dark mode ----------
 function resolveTheme(saved, prefersDark){
@@ -1155,13 +1243,7 @@ function pageMarker(key){ return "===PAGE " + key + "==="; }
 function batchOcrPrompt(nums){
   return "You will receive " + nums.length + " scanned Myanmar book pages, " +
     "each image preceded by a marker line like ===PAGE 12===. " +
-    "Transcribe ALL text on EACH page exactly as printed, in Myanmar Unicode. " +
-    "Preserve paragraph breaks (blank line between paragraphs) and dialogue. " +
-    "Keep chapter/section headings on their own line, separated by blank lines. " +
-    "Join words split across printed lines within a paragraph. Keep English " +
-    "words, names and numbers exactly as printed. Omit page numbers and " +
-    "running headers/footers. Do not translate, summarize, correct spelling, " +
-    "or add commentary/markdown. Output format: for each page, first a line " +
+    "For EACH page: " + OCR_RULES + " Output format: for each page, first a line " +
     "containing exactly its marker (for example ===PAGE 12===), then that " +
     "page's transcribed text. Include every marker exactly once, in order: " +
     nums.map(pageMarker).join(", ") + ". Output nothing before the first marker.";
@@ -1177,13 +1259,8 @@ function buildBatchOcrBody(items){   // items: [{num, b64}]
 function batchCorrectPrompt(nums){
   return "You are proofreading OCR output from Myanmar (Burmese) book pages. " +
     "The input contains " + nums.length + " pages, each starting with a marker " +
-    "line like ===PAGE 12===. For EACH page fix ONLY: (1) OCR recognition " +
-    "errors, (2) Myanmar spelling errors, (3) punctuation/spacing errors " +
-    "(e.g. space before ။ or ၊, doubled ။). Do NOT rewrite the author's style. " +
-    "Do NOT modernize intentional old literary spellings (for example တယောက်, " +
-    "တခု, ဒါပေမယ့်) unless clearly an OCR error. Keep paragraph breaks, " +
-    "dialogue, and headings exactly as in the input. Keep English words, names " +
-    "and numbers. Do not add/remove content, do not translate. Output format: " +
+    "line like ===PAGE 12===. For EACH page: " + CORRECT_RULES +
+    " Output format: " +
     "for each page, first a line containing exactly its marker, then the " +
     "corrected Myanmar Unicode text. Include every marker exactly once, in " +
     "order: " + nums.map(pageMarker).join(", ") +
@@ -1243,7 +1320,9 @@ function errorHints(text){
   if (t.includes("\uFFFD")) hints.push("� စာလုံး ပါနေတယ်");
   if (/[A-Za-z][;&]/.test(t) || /[\u00F1\u00D1]/.test(t))
     hints.push("Zawgyi အမှိုက်စာ ဖြစ်နိုင်တယ်");
-  const longToken = t.split(/\s+/).some(tok => tok.length > 45);
+  // Correct old literary spellings are never an error hint.
+  const cleaned = t.replace(/တယောက်|တစ်ယောက်|တခု|တစ်ခုခု|ဒါပေမယ့်|ဒါပေမဲ့/g, " ");
+  const longToken = cleaned.split(/\s+/).some(tok => tok.length > 45);
   if (longToken) hints.push("အရမ်းရှည်တဲ့ စာလုံးတွဲ — နေရာလွတ် ပျောက်နေနိုင်တယ်");
   return hints;
 }
@@ -1354,8 +1433,8 @@ function updateEstimate(){
       " Quota ကုန်သွားလည်း ပြီးထားတာတွေ သိမ်းထားပြီး နောက်နေ့ ဆက်လုပ်လို့ရတယ်" +
       " (Firebase မှာလည်း သိမ်းလို့ရတယ်)။";
   else if (remaining > 60 && $("autoCorrect").checked)
-    msg += " 💡 စာမျက်နှာ များလို့ စာလုံးပေါင်း အလိုအလျောက် ပြင်တာပိတ်ပြီး" +
-      " OCR အရင် ပြီးအောင် လုပ်တာ ပိုမြန်မယ် (⚡ ခလုတ်)။";
+    msg += " 💡 စာမျက်နှာ များတယ် — 🎯 အရည်အသွေး mode က စာလုံးပေါင်း ပိုမှန်ပေမယ့်" +
+      " quota ပိုကုန်မယ်။ အရင် ၅–၁၀ မျက်နှာ စမ်းပြီး အဆင်ပြေမှ အကုန်လုပ်ပါ။";
   box.textContent = msg;
   box.style.display = "";
 }
@@ -1563,18 +1642,26 @@ async function geminiBatchCorrectRetry(pages){
 }
 
 // === CORRECTION PURE START (unit-tested) ===
-const CORRECT_PROMPT =
-  "You are proofreading OCR output from a Myanmar (Burmese) book page. " +
+const CORRECT_RULES =
   "Fix ONLY: (1) OCR recognition errors, (2) Myanmar spelling errors, " +
   "(3) punctuation and spacing errors (e.g. space before ။ or ၊, doubled ။). " +
-  "Rules: Do NOT rewrite or rephrase the author's style. Do NOT modernize " +
-  "intentional old literary spellings (for example တယောက်, တခု, ဒါပေမယ့်) " +
-  "unless the form is clearly an OCR error. Keep paragraph breaks (blank line " +
-  "between paragraphs), dialogue, and chapter/section headings on their own " +
-  "line exactly as in the input. Keep English words, names and numbers as they " +
-  "are. Do not add or remove content. Do not translate. Output ONLY the " +
-  "corrected Myanmar Unicode text, with no commentary and no markdown.\n\n" +
-  "Text to proofread:\n";
+  "Typical OCR confusions to check carefully: ဋ vs ဍ, ဏ vs န, ဿ and stacked " +
+  "(ပါဌ်ဆင့်) consonants, kinzi (င်္ခ), ေှ vs ှ, -ိ vs -ီ, -ု vs -ူ, " +
+  "-့ vs -း, ြ vs ျ, dropped or extra tone marks, and wrong word breaks. " +
+  "Choose the spelling that is the real Myanmar word in context. " +
+  "Rules: Do NOT rewrite, rephrase or paraphrase the author's style. Do NOT " +
+  "modernize intentional old literary spellings (for example တယောက်, တခု, " +
+  "ဒါပေမယ့်) unless the form is clearly an OCR error. Keep paragraph breaks " +
+  "(blank line between paragraphs), dialogue, and chapter/section headings " +
+  "on their own line exactly as in the input. Keep English words, names and " +
+  "numbers as they are. Do not add or remove content. Do not translate. " +
+  "Return the FULL corrected Myanmar Unicode text only, with no commentary " +
+  "and no markdown.";
+/* batchCorrectPrompt (defined earlier) references CORRECT_RULES at call
+   time, after this const is initialized. */
+const CORRECT_PROMPT =
+  "You are proofreading OCR output from a Myanmar (Burmese) book page. " +
+  CORRECT_RULES + "\n\nText to proofread:\n";
 function buildCorrectBody(text){
   return {
     contents: [{parts: [{text: CORRECT_PROMPT + String(text || "")}]}],
@@ -1716,7 +1803,7 @@ async function runCorrection(list){
   updatePageSelect(); showPage(state.current); updateRetryFailedBtn();
   saveProgress();
   if (reviewView === "preview") renderPreview();
-  updateExportBar(); renderPageStatus();
+  updateExportBar(); renderPageStatus(); updateCorrectNotice();
   maybeAutoSaveFirebase();
   return res;
 }
@@ -2068,12 +2155,20 @@ function failOcrPage(pg, e){
     if (e.fatal && !state.fatal) state.fatal = e;
   }
 }
+/* v1.3 image quality: bigger render + lighter JPEG compression so small
+   Myanmar marks (tone marks, stacked consonants) survive to Gemini. */
+const OCR_RENDER_WIDTH_SINGLE = 2200;
+const OCR_RENDER_WIDTH_HALF = 2400;
+const OCR_JPEG_QUALITY = 0.90;
+function ocrRenderWidth(pg){
+  return pg && pg.side ? OCR_RENDER_WIDTH_HALF : OCR_RENDER_WIDTH_SINGLE;
+}
 async function ocrOnePage(pg){
   pg.status = "working"; updatePageSelect(); if (isCurrent(pg)) showBadge(pg);
   try {
     if (state.cancelled) { pg.status = "pending"; return; }
-    const canvas = await logicalPageCanvas(pg, 2200, {trim: true});
-    const b64 = canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+    const canvas = await logicalPageCanvas(pg, ocrRenderWidth(pg), {trim: true});
+    const b64 = canvas.toDataURL("image/jpeg", OCR_JPEG_QUALITY).split(",")[1];
     const result = await geminiOcrRetry(b64, pageLabel(pg));
     finishOcrPage(pg, result.text, result.modelUsed, result.switched);
   } catch (e) { failOcrPage(pg, e); }
@@ -2094,9 +2189,9 @@ async function ocrBatch(pages, onPageDone){
     const items = [];
     for (const pg of pages) {
       if (state.cancelled) { pg.status = "pending"; onPageDone(); continue; }
-      const canvas = await logicalPageCanvas(pg, 1900, {trim: true});
+      const canvas = await logicalPageCanvas(pg, ocrRenderWidth(pg), {trim: true});
       items.push({num: pageKey(pg),
-                  b64: canvas.toDataURL("image/jpeg", 0.8).split(",")[1]});
+                  b64: canvas.toDataURL("image/jpeg", OCR_JPEG_QUALITY).split(",")[1]});
     }
     if (items.length) {
       log("📦 စာမျက်နှာ " + pageRangeLabel(pages) + " — " + items.length +
@@ -2334,18 +2429,41 @@ function setReviewView(view){
 }
 $("previewViewBtn").addEventListener("click", () => setReviewView("preview"));
 $("editViewBtn").addEventListener("click", () => setReviewView("edit"));
-$("correctAllBtn").addEventListener("click", async () => {
+function correctionEstimate(pages, batchSize){
+  const n = Math.max(0, pages || 0);
+  const b = [1,2,4,6].includes(batchSize) ? batchSize : 2;
+  return {pages: n, requests: Math.ceil(n / b)};
+}
+function updateCorrectNotice(){
+  const box = $("correctNotice");
+  if (!box) return;
+  const list = correctablePages();
+  if (!list.length || state.running) { box.style.display = "none"; return; }
+  const est = correctionEstimate(list.length, currentBatchSize());
+  $("correctNoticeText").textContent =
+    "✏️ စာလုံးပေါင်း မပြင်ရသေးတဲ့ စာမျက်နှာ " + est.pages + " မျက်နှာ ရှိတယ် — " +
+    "အခု ပြင်ရင် Gemini request ~" + est.requests + " ခုပဲ ကုန်မယ် " +
+    "(🎯 အရည်အသွေး mode နဲ့ဆို ပိုမှန်မယ်)။";
+  box.style.display = "";
+}
+async function startCorrectionAll(){
   if (state.running) return;
   const list = correctablePages();
   if (!list.length) {
     setStatus("✏️ ပြင်စရာ မရှိပါ — OCR ပြီးသား၊ မပြင်ရသေးတဲ့ စာမျက်နှာ မရှိဘူး။");
+    updateCorrectNotice();
     return;
   }
   if (!checkKeyAndModel()) return;
-  log("✏️ စာမျက်နှာ " + list.length + " မျက်နှာကို batch လိုက် စာလုံးပေါင်း ပြင်မယ်");
+  const est = correctionEstimate(list.length, currentBatchSize());
+  log("✏️ စာမျက်နှာ " + list.length + " မျက်နှာကို batch လိုက် စာလုံးပေါင်း ပြင်မယ်" +
+      " (request ~" + est.requests + " ခု)");
   await runCorrection(list);
   renderPreview();
-});
+  updateCorrectNotice();
+}
+$("correctAllBtn").addEventListener("click", startCorrectionAll);
+$("correctNoticeBtn").addEventListener("click", startCorrectionAll);
 function renderPreview(){
   const box = $("bookPreview");
   if (!box) return;
@@ -2389,6 +2507,7 @@ function renderPreview(){
       "“✏️ စာလုံးပေါင်း အကုန်ပြင်ရန်” နှိပ်ပါ။";
   } else warn.style.display = "none";
   updateExportBar();
+  updateCorrectNotice();
 }
 /* Tap-to-edit: save preview paragraph edits back to the page text. */
 let previewSaveTimer = null;
