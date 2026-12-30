@@ -443,7 +443,7 @@
     <div class="comparegrid" id="compareGrid">
       <div id="originalPanel">
         <div class="original-head">
-          <b>📄 မူရင်း PDF စာမျက်နှာ</b>
+          <b id="originalPanelTitle">📄 မူရင်း PDF စာမျက်နှာ</b>
           <span class="zoomctl">
             <button class="btn secondary small" id="zoomOutBtn" type="button" aria-label="ပုံသေးအောင်">−</button>
             <span id="zoomLabel">အကျယ်</span>
@@ -464,7 +464,7 @@
       </div>
       <div id="compareTextCol">
     <div id="previewWrap">
-      <p class="ocr-label">✏️ OCR စာသား (Preview)</p>
+      <p class="ocr-label" id="previewOcrLabel">✏️ OCR စာသား (Preview)</p>
       <p class="hint" id="previewHint">စာအုပ်အဖြစ် ထွက်လာမယ့်ပုံစံကို ပြထားတယ်။
         စာပိုဒ်တစ်ခုခုကို <b>နှိပ်ပြီး တန်းပြင်</b>လို့ရတယ် — ပြင်တာတွေ အလိုအလျောက် သိမ်းပေးမယ်။
         အနီရောင် မှတ်ထားတဲ့နေရာတွေက အမှားဖြစ်နိုင်လို့ စစ်ကြည့်ပါ။</p>
@@ -472,7 +472,7 @@
       <div id="bookPreview"></div>
     </div>
     <div id="editWrap" style="display:none">
-      <p class="ocr-label">✏️ OCR စာသား</p>
+      <p class="ocr-label" id="editOcrLabel">✏️ OCR စာသား</p>
       <textarea id="pageText" placeholder="OCR စာသား ဒီမှာ ပေါ်လာမယ်။ ပြင်ချင်တာ ပြင်လို့ရတယ်။"></textarea>
     </div>
       </div>
@@ -587,7 +587,7 @@ service cloud.firestore {
   </div>
   <img id="lightboxImg" class="fit" alt="မူရင်း PDF စာမျက်နှာပုံ အကြီး">
 </div>
-<footer>Books for you • PDF OCR Web App v1.1 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v1.2 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -867,10 +867,20 @@ function originalCacheEvictions(keys, max){
   if (!Array.isArray(keys) || keys.length <= max) return [];
   return keys.slice(0, keys.length - max);
 }
-function pageCounterText(index, total, num){
-  if (!total) return "စာမျက်နှာ – / –";
-  return "စာမျက်နှာ " + (index + 1) + " / " + total +
-    (num && String(num) !== String(index + 1) ? " (PDF မျက်နှာ " + num + ")" : "");
+/* Primary number is always the actual PDF page number (label may be
+   "12", "12-ဘယ်" or "12-ညာ") so it matches the PDF page being checked;
+   the sequence position is secondary. Range starting at PDF page 50
+   shows 50 first, never a re-based 1. */
+function pageCounterText(index, total, label){
+  if (!total) return "PDF စာမျက်နှာ –";
+  return "PDF စာမျက်နှာ " + (label != null && label !== "" ? label : index + 1) +
+    " • " + (index + 1) + " / " + total + " မျက်နှာ";
+}
+function panelPageTitle(kind, pg){
+  const label = pg ? pageLabel(pg) : "–";
+  return kind === "original"
+    ? "📄 မူရင်း PDF — စာမျက်နှာ " + label
+    : "✏️ OCR စာသား — စာမျက်နှာ " + label;
 }
 /* ---------- two-page spread (ဘယ်ညာ နှစ်မျက်နှာ) helpers (v1.1) ----------
    A spread PDF page holds the left and right book pages in one image.
@@ -2498,6 +2508,10 @@ async function updateOriginalPanel(){
   const p = state.pages[state.current];
   $("pageCounter").textContent =
     pageCounterText(state.current, state.pages.length, p ? pageLabel(p) : null);
+  // Both panels show the SAME PDF page number, prominently, for checking.
+  $("originalPanelTitle").textContent = panelPageTitle("original", p);
+  $("previewOcrLabel").textContent = panelPageTitle("ocr", p) + " (Preview)";
+  $("editOcrLabel").textContent = panelPageTitle("ocr", p);
   const img = $("pageImg"), ph = $("originalPlaceholder"),
         loading = $("originalLoading");
   if (!showOriginal || !p) {
@@ -2572,7 +2586,7 @@ function openLightbox(){
   if (!img.getAttribute("src") || img.style.display === "none") return;
   const p = state.pages[state.current];
   $("lightboxImg").src = img.src;
-  $("lightboxTitle").textContent = "📄 မူရင်း PDF စာမျက်နှာ" +
+  $("lightboxTitle").textContent = panelPageTitle("original", p) +
     (p ? " — " + pageCounterText(state.current, state.pages.length, pageLabel(p)) : "");
   lightboxZoom.mode = "fit"; lightboxZoom.pct = 100;
   $("lightbox").classList.add("open");
