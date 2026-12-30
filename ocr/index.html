@@ -68,6 +68,15 @@
   .badge.text{background:#e6f4ea;color:var(--ok)}
   .badge.error{background:#fdecea;color:var(--err)}
   .badge.pending{background:#f3e5cd;color:var(--muted)}
+  .badge.corrected{background:#fff3d6;color:#b45309}
+  .project-item{display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+    border:1px solid var(--border);border-radius:12px;padding:12px;margin:10px 0;background:#fffdf8}
+  .project-item .meta{flex:1;min-width:180px}
+  details{margin-top:14px}
+  summary{cursor:pointer;font-weight:700;color:#5a2d0c}
+  pre.rules{background:#2b2118;color:#fff8ee;border-radius:10px;padding:14px;overflow:auto;
+    font-size:.82rem;line-height:1.5;white-space:pre-wrap}
+  #fbConfig{min-height:110px;font-family:ui-monospace,monospace;font-size:.85rem}
   footer{text-align:center;color:var(--muted);font-size:.9rem;padding:10px}
   a{color:var(--orange-dark)}
 </style>
@@ -162,6 +171,10 @@
     </div>
     <label class="check"><input type="checkbox" id="apologyToggle" checked>
       <span>တောင်းပန်လွှာ page ထည့်ရန် (EPUB မှာသာ ပါပါတယ်)</span></label>
+    <label class="check"><input type="checkbox" id="autoCorrect" checked>
+      <span>✏️ OCR ပြီးရင် စာလုံးပေါင်း အလိုအလျောက် ပြင်ရန် (တခါတည်း ပြီးအောင်)
+      — Gemini က OCR အမှားနဲ့ မြန်မာစာလုံးပေါင်း/ပုဒ်ဖြတ်ပုဒ်ရပ်ပဲ ပြင်ပေးမယ်၊
+      စာရေးဟန် မပြောင်းပါ။ စာမျက်နှာတိုင်းအတွက် Gemini request တစ်ခု အပိုကုန်မယ် (quota သတိထားပါ)</span></label>
     <p style="margin:16px 0 0;display:flex;gap:12px;flex-wrap:wrap">
       <button class="btn" id="convertBtn" type="button" disabled>▶ ပြောင်းရန် စတင်ပါ</button>
       <button class="btn danger" id="cancelBtn" type="button" style="display:none">ရပ်ရန်</button>
@@ -179,6 +192,8 @@
       <select id="pageSelect"></select>
       <button class="btn secondary small" id="nextPage" type="button">နောက် ▶</button>
       <span class="badge pending" id="pageBadge"></span>
+      <span class="badge corrected" id="correctedBadge" style="display:none"></span>
+      <button class="btn secondary small" id="toggleOriginalBtn" type="button" style="display:none">မူရင်း ပြရန်/သုံးရန်</button>
       <button class="btn secondary small" id="retryPage" type="button" style="display:none">Gemini နဲ့ ပြန် scan ရန်</button>
     </div>
     <div class="reviewgrid">
@@ -189,17 +204,87 @@
 
   <section class="card" id="exportCard" style="display:none">
     <h2>၅။ EPUB / DOCX ထုတ်ရန်</h2>
-    <p class="hint">စစ်ဆေး/ပြင်ပြီးသား စာသားတွေနဲ့ ထုတ်ပေးမယ်။</p>
+    <p class="hint">ခလုတ်တစ်ချက် နှိပ်ရုံနဲ့ တခါတည်း download ကျလာမယ်။
+      စာအုပ်အမည်/စာရေးသူ မဖြည့်ထားရင် ဖိုင်အမည်ကနေ အလိုအလျောက် ယူပေးမယ်။</p>
     <p style="display:flex;gap:12px;flex-wrap:wrap;margin:0">
-      <button class="btn" id="exportEpub" type="button">📚 EPUB ထုတ်ရန်</button>
-      <button class="btn" id="exportDocx" type="button">📝 DOCX ထုတ်ရန်</button>
+      <button class="btn" id="exportDocx" type="button">📄 DOCX တခါတည်း ထုတ်ရန်</button>
+      <button class="btn" id="exportEpub" type="button">📚 EPUB တခါတည်း ထုတ်ရန်</button>
       <button class="btn secondary" id="exportBoth" type="button">နှစ်မျိုးလုံး</button>
+      <button class="btn secondary" id="correctBtn" type="button">✏️ စာလုံးပေါင်း ပြင်ရန်</button>
     </p>
+    <p class="hint">“စာလုံးပေါင်း ပြင်ရန်” က OCR ပြီးသား စာမျက်နှာတွေကို Gemini နဲ့
+      စာလုံးပေါင်း စစ်ပြင်ပေးတာ — စာမျက်နှာတိုင်းအတွက် request တစ်ခု ကုန်မယ်။
+      မူရင်း OCR စာသားကို သိမ်းထားပြီး စာမျက်နှာလိုက် ပြန်ပြောင်းသုံးလို့ရတယ်။</p>
     <div id="exportStatus" style="margin-top:10px"></div>
   </section>
 
+  <section class="card" id="firebaseCard">
+    <h2>၆။ Firebase — လုပ်ထားတာတွေ သိမ်း / ပြန်ခေါ်ရန်</h2>
+    <p class="hint">Firebase ချိတ်ထားရင် OCR ပြီးသား စာသားတွေကို ကိုယ့် Google account
+      အောက်မှာ သိမ်းထားပြီး နောက်မှ ပြန်ခေါ်ကာ EPUB/DOCX ပြန်ထုတ်လို့ရတယ်။
+      သိမ်းတာက <b>စာသားပဲ</b>မို့ free Spark plan နဲ့ လုံလောက်တယ်၊ card မလိုဘူး။
+      EPUB/DOCX ဖိုင်တွေကိုတော့ သိမ်းမထားဘဲ ပြန်ခေါ်တဲ့အခါ စာသားကနေ အသစ် ပြန်ထုတ်ပေးတယ်။</p>
+    <div id="fbSetup">
+      <label for="fbConfig">firebaseConfig (Firebase console က copy ကူးပြီး paste လုပ်ပါ)</label>
+      <textarea id="fbConfig" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+      <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0 0">
+        <button class="btn secondary small" id="saveFbConfigBtn" type="button">Firebase ချိတ်ရန်</button>
+        <button class="btn secondary small" id="clearFbConfigBtn" type="button" style="display:none">config ဖျက်ရန်</button>
+        <span id="fbConfigStatus"></span>
+      </p>
+      <p class="hint" id="fbNoConfigHint">Config မရှိသေးရင် Firebase project အရင် ဆောက်ရမယ်
+        (အောက်က “Firebase ဆောက်နည်း” ကို ကြည့်ပါ)။ Firebase မချိတ်ထားလည်း
+        OCR / EPUB / DOCX အကုန် ပုံမှန် သုံးလို့ရတယ်။</p>
+    </div>
+    <div id="fbAuth" style="display:none">
+      <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0 0">
+        <button class="btn small" id="fbSignInBtn" type="button">Google နဲ့ ဝင်ရန်</button>
+        <button class="btn secondary small" id="fbSignOutBtn" type="button" style="display:none">ထွက်ရန်</button>
+        <span id="fbUserInfo"></span>
+      </p>
+      <div id="fbActions" style="display:none">
+        <label class="check"><input type="checkbox" id="fbAutosave">
+          <span>OCR / စာလုံးပေါင်း ပြင်ပြီးတိုင်း Firebase မှာ အလိုအလျောက် သိမ်းရန်</span></label>
+        <p style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:8px 0 0">
+          <button class="btn small" id="fbSaveProjectBtn" type="button">☁️ Firebase မှာ သိမ်းရန်</button>
+          <button class="btn secondary small" id="fbRefreshBtn" type="button">သိမ်းထားတာများ ပြန်ဖတ်ရန်</button>
+          <span id="fbStatus"></span>
+        </p>
+        <h3 style="margin:18px 0 6px;color:#5a2d0c">သိမ်းထားတဲ့ file များ</h3>
+        <div id="projectList"><p class="hint">Google နဲ့ ဝင်ပြီးရင် ဒီမှာ ပေါ်လာမယ်။</p></div>
+      </div>
+    </div>
+    <details>
+      <summary>Firebase ဆောက်နည်း + Security Rules (တစ်ခါပဲ လုပ်ရမယ်)</summary>
+      <ol class="hint" style="padding-left:22px">
+        <li><a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a>
+          မှာ Google account နဲ့ ဝင်ပြီး project အသစ် ဆောက်ပါ (Google Analytics ပိတ်ထားလို့ရတယ်၊ free Spark plan ပဲ ထားပါ — Blaze/card မလိုပါ)</li>
+        <li><b>Build → Firestore Database → Create database</b> (Production mode၊ location က asia-southeast1 ဆိုရင် ကောင်းတယ်)</li>
+        <li><b>Build → Authentication → Get started → Sign-in method → Google</b> ကို enable လုပ်ပါ။
+          ပြီးရင် <b>Authentication → Settings → Authorized domains</b> မှာ
+          <b>myintaungicloud-spec.github.io</b> ထည့်ပါ</li>
+        <li><b>Project settings → Your apps → Web (&lt;/&gt;)</b> မှာ app register လုပ်ပြီး
+          <b>firebaseConfig</b> ကို copy ကူးကာ အပေါ်က အကွက်မှာ paste လုပ်ပါ</li>
+        <li><b>Firestore → Rules</b> မှာ အောက်က rules ကို paste လုပ်ပြီး Publish လုပ်ပါ
+          (ကိုယ့်ဒေတာကို ကိုယ်ပဲ ဖတ်/ရေးလို့ရအောင်)</li>
+      </ol>
+      <pre class="rules" id="fbRules">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null &amp;&amp; request.auth.uid == userId;
+    }
+  }
+}</pre>
+      <p style="margin:10px 0 0">
+        <button class="btn secondary small" id="copyRulesBtn" type="button">Rules copy ကူးရန်</button>
+        <span id="copyRulesResult"></span>
+      </p>
+    </details>
+  </section>
+
 </main>
-<footer>Books for you • PDF OCR Web App v0.3 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v0.4 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -246,7 +331,8 @@ const state = {
   parallelism: 2,
   throttled: false,
   activeControllers: new Set(),
-  restoredFrom: null
+  restoredFrom: null,
+  firebaseProjectId: null
 };
 
 // ---------- settings ----------
@@ -274,6 +360,120 @@ $("forceGemini").addEventListener("change", e =>
 $("autoFallback").checked = localStorage.getItem("bfy_auto_fallback") !== "0";
 $("autoFallback").addEventListener("change", e =>
   localStorage.setItem("bfy_auto_fallback", e.target.checked ? "1" : "0"));
+$("autoCorrect").checked = localStorage.getItem("bfy_auto_correct") !== "0";
+$("autoCorrect").addEventListener("change", e =>
+  localStorage.setItem("bfy_auto_correct", e.target.checked ? "1" : "0"));
+
+// === PURE HELPERS START (unit-tested) ===
+/* "စာအုပ်အမည် - စာရေးသူ.pdf" -> {title, author}; plain name -> title only. */
+function parseTitleAuthor(fileName){
+  const base = String(fileName || "").replace(/\.[^.]+$/, "").trim();
+  const parts = base.split(/\s+[-–—]\s+/).map(x => x.trim()).filter(Boolean);
+  if (parts.length === 2)
+    return {title: parts[0].replace(/[-_]+/g, " "), author: parts[1]};
+  return {title: base.replace(/[-_]+/g, " "), author: ""};
+}
+function autoFillTitleAuthor(){
+  if (!state.fileName) return;
+  const parsed = parseTitleAuthor(state.fileName);
+  if (!$("bookTitle").value.trim() && parsed.title) $("bookTitle").value = parsed.title;
+  if (!$("bookAuthor").value.trim() && parsed.author) $("bookAuthor").value = parsed.author;
+}
+/* Accept firebaseConfig as JSON or as pasted JS object literal
+   (unquoted keys, single quotes, trailing commas, surrounding code). */
+function parseFirebaseConfig(raw){
+  const fail = error => ({ok: false, config: null, error});
+  if (!raw || !String(raw).trim()) return fail("firebaseConfig အရင် paste လုပ်ပါ");
+  let txt = String(raw).trim();
+  const start = txt.indexOf("{"), end = txt.lastIndexOf("}");
+  if (start < 0 || end <= start) return fail("firebaseConfig ပုံစံ မမှန်ပါ — { ... } ပါတဲ့ အပိုင်းကို paste လုပ်ပါ");
+  txt = txt.slice(start, end + 1);
+  let obj = null;
+  try { obj = JSON.parse(txt); } catch (e) {
+    try {
+      const fixed = txt
+        .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":')
+        .replace(/'([^']*)'/g, '"$1"')
+        .replace(/,\s*([}\]])/g, "$1");
+      obj = JSON.parse(fixed);
+    } catch (e2) { return fail("firebaseConfig ဖတ်မရပါ — Firebase console က အတိုင်း copy ကူးပြီး paste လုပ်ပါ"); }
+  }
+  if (!obj || typeof obj !== "object") return fail("firebaseConfig ပုံစံ မမှန်ပါ");
+  const required = ["apiKey", "authDomain", "projectId", "appId"];
+  const missing = required.filter(k => !obj[k] || typeof obj[k] !== "string");
+  if (missing.length)
+    return fail("firebaseConfig မှာ " + missing.join(", ") + " မပါပါ — အပြည့်အစုံ paste လုပ်ပါ");
+  const config = {};
+  for (const k of ["apiKey","authDomain","projectId","storageBucket",
+                   "messagingSenderId","appId","measurementId"])
+    if (typeof obj[k] === "string" && obj[k]) config[k] = obj[k];
+  return {ok: true, config, error: ""};
+}
+/* Firestore docs cap at 1 MiB; Myanmar chars are 3 bytes in UTF-8, so chunk
+   long page texts well below the limit. */
+const FB_CHUNK_CHARS = 150000;
+function chunkText(t, size){
+  const s = String(t || ""), n = size || FB_CHUNK_CHARS;
+  if (s.length <= n) return null;            // null = fits in one field
+  const parts = [];
+  for (let i = 0; i < s.length; i += n) parts.push(s.slice(i, i + n));
+  return parts;
+}
+function joinChunks(parts, single){
+  return Array.isArray(parts) && parts.length ? parts.join("") : (single || "");
+}
+function serializePage(pg){
+  const data = {
+    num: pg.num, source: pg.source || "", status: pg.status || "pending",
+    corrected: !!pg.corrected, error: pg.error || ""
+  };
+  const fields = [["text", pg.text], ["originalText", pg.originalText],
+                  ["correctedText", pg.correctedText]];
+  for (const [name, value] of fields) {
+    const parts = chunkText(value);
+    if (parts) { data[name] = ""; data[name + "Parts"] = parts; }
+    else data[name] = value || "";
+  }
+  return data;
+}
+function deserializePage(d){
+  return {
+    num: d.num,
+    text: joinChunks(d.textParts, d.text),
+    originalText: joinChunks(d.originalTextParts, d.originalText),
+    correctedText: joinChunks(d.correctedTextParts, d.correctedText),
+    source: d.source || "",
+    status: d.status === "done" ? "done" : (d.status === "error" ? "error" : "pending"),
+    corrected: !!d.corrected,
+    error: d.error || ""
+  };
+}
+function serializeProject(meta, pages){
+  return {
+    doc: {
+      title: meta.title || "", author: meta.author || "",
+      fileName: meta.fileName || "", totalPages: meta.totalPages || pages.length,
+      pageCount: pages.length,
+      doneCount: pages.filter(pg => pg.status === "done").length,
+      settings: meta.settings || {}
+    },
+    pages: pages.map(pg => ({id: String(pg.num), data: serializePage(pg)}))
+  };
+}
+function deserializeProject(doc, pageDocs){
+  const pages = pageDocs.map(deserializePage).sort((a, b) => a.num - b.num);
+  return {
+    title: doc.title || "", author: doc.author || "",
+    fileName: doc.fileName || "", totalPages: doc.totalPages || pages.length,
+    pageFrom: pages.length ? pages[0].num : 1,
+    pageTo: pages.length ? pages[pages.length - 1].num : 1,
+    useTextLayer: !(doc.settings && doc.settings.useTextLayer === false),
+    forceGemini: !!(doc.settings && doc.settings.forceGemini),
+    apology: !(doc.settings && doc.settings.apology === false),
+    pages
+  };
+}
+// === PURE HELPERS END ===
 
 // ---------- file picking ----------
 $("filePick").addEventListener("click", () => $("fileInput").click());
@@ -304,9 +504,7 @@ $("fileInput").addEventListener("change", async e => {
       "✔ " + state.fileName + " — စာမျက်နှာ စုစုပေါင်း " + state.totalPages + " မျက်နှာ";
     $("pageFrom").value = 1; $("pageFrom").max = state.totalPages;
     $("pageTo").value = state.totalPages; $("pageTo").max = state.totalPages;
-    if (!$("bookTitle").value) {
-      $("bookTitle").value = state.fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
-    }
+    autoFillTitleAuthor();
     $("convertBtn").disabled = false;
     const saved = loadSavedProgress();
     if (saved && saved.fileName === state.fileName &&
@@ -425,6 +623,11 @@ function buildGeminiBody(jpegB64){
     generationConfig: {temperature: 0}
   };
 }
+function parseGeminiText(data){
+  const parts = (((data || {}).candidates || [])[0] || {}).content;
+  const list = (parts && parts.parts) || [];
+  return list.map(p => p.text || "").join("").trim();
+}
 class GeminiError extends Error {
   constructor(msg, code, fatal){ super(msg); this.code = code; this.fatal = fatal; }
 }
@@ -459,8 +662,7 @@ async function geminiOcrWithModel(jpegB64, model){
     const detail = (data.error && data.error.message) || "";
     throw burmeseHttpError(res.status, detail);
   }
-  const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
-  const text = parts.map(p => p.text || "").join("").trim();
+  const text = parseGeminiText(data);
   if (!text) throw new GeminiError("Gemini က စာသား ပြန်မပေးပါ — ဒီမျက်နှာ ပြန် scan ကြည့်ပါ။", 0, false);
   return text;
 }
@@ -550,11 +752,11 @@ function waitStatusText(info, secLeft){
   return "⏳ စာမျက်နှာ " + info.pageNum + " — " + why + "၊ " + info.attempt +
     " ကြိမ်မြောက် ပြန်ကြိုးစားဖို့ " + secLeft + " စက္ကန့် စောင့်နေပါတယ်…";
 }
-async function geminiOcrRetry(jpegB64, pageNum){
-  return geminiOcrWithFallback(jpegB64, pageNum, {
+function geminiRetryOpts(pageNum, callModel){
+  return {
     primaryModel: currentModel(),
     autoFallback: $("autoFallback").checked,
-    callModel: (model, b64) => geminiOcrWithModel(b64, model),
+    callModel,
     isCancelled: () => state.cancelled,
     sleep: sleepCancellable,
     onWait: info => {
@@ -575,7 +777,144 @@ async function geminiOcrRetry(jpegB64, pageNum){
         log("🐢 Google server အလုပ်များနေလို့ တစ်မျက်နှာချင်းစီ ဖြည်းဖြည်းချင်း ဆက်လုပ်မယ်");
       }
     }
-  });
+  };
+}
+async function geminiOcrRetry(jpegB64, pageNum){
+  return geminiOcrWithFallback(jpegB64, pageNum,
+    geminiRetryOpts(pageNum, (model, b64) => geminiOcrWithModel(b64, model)));
+}
+
+// === CORRECTION PURE START (unit-tested) ===
+const CORRECT_PROMPT =
+  "You are proofreading OCR output from a Myanmar (Burmese) book page. " +
+  "Fix ONLY: (1) OCR recognition errors, (2) Myanmar spelling errors, " +
+  "(3) punctuation and spacing errors (e.g. space before ။ or ၊, doubled ။). " +
+  "Rules: Do NOT rewrite or rephrase the author's style. Do NOT modernize " +
+  "intentional old literary spellings (for example တယောက်, တခု, ဒါပေမယ့်) " +
+  "unless the form is clearly an OCR error. Keep paragraph breaks (blank line " +
+  "between paragraphs), dialogue, and chapter/section headings on their own " +
+  "line exactly as in the input. Keep English words, names and numbers as they " +
+  "are. Do not add or remove content. Do not translate. Output ONLY the " +
+  "corrected Myanmar Unicode text, with no commentary and no markdown.\n\n" +
+  "Text to proofread:\n";
+function buildCorrectBody(text){
+  return {
+    contents: [{parts: [{text: CORRECT_PROMPT + String(text || "")}]}],
+    generationConfig: {temperature: 0}
+  };
+}
+/* Guard against a truncated/refused correction wiping good OCR text. */
+function correctionSanityOk(original, corrected){
+  if (!corrected || !String(corrected).trim()) return false;
+  const o = String(original || "").trim().length;
+  const c = String(corrected).trim().length;
+  if (o > 200 && c < o * 0.4) return false;
+  if (o > 200 && c > o * 2.5) return false;
+  return true;
+}
+// === CORRECTION PURE END ===
+
+async function geminiTextWithModel(text, model){
+  const controller = new AbortController();
+  state.activeControllers.add(controller);
+  let res;
+  try {
+    res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(model) + ":generateContent",
+      {method: "POST", signal: controller.signal,
+       headers: {"Content-Type": "application/json", "x-goog-api-key": currentKey()},
+       body: JSON.stringify(buildCorrectBody(text))});
+  } catch (e) {
+    if (state.cancelled || e.name === "AbortError")
+      throw new GeminiError("ရပ်လိုက်ပါပြီ", -1, false);
+    throw new GeminiError("Internet ဆက်သွယ်မရပါ — connection စစ်ပါ။", 0, false);
+  } finally {
+    state.activeControllers.delete(controller);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok)
+    throw burmeseHttpError(res.status, (data.error && data.error.message) || "");
+  const out = parseGeminiText(data);
+  if (!out) throw new GeminiError("Gemini က ပြင်ထားတဲ့စာ ပြန်မပေးပါ။", 0, false);
+  return out;
+}
+async function geminiCorrectRetry(text, pageNum){
+  return geminiOcrWithFallback(text, pageNum,
+    geminiRetryOpts(pageNum, (model, t) => geminiTextWithModel(t, model)));
+}
+function correctablePages(list){
+  return (list || state.pages).filter(pg =>
+    pg.status === "done" && pg.text.trim() && !isGarbageText(pg.text) && !pg.corrected);
+}
+/* Correct the given pages in place. Original OCR text is kept on each page
+   (originalText) so corrections are reversible. Failures leave text as-is. */
+async function correctPages(list){
+  const queue = [...list];
+  let doneCount = 0, failCount = 0;
+  async function worker(id){
+    while (queue.length && !state.cancelled && !state.fatal) {
+      if (id >= state.parallelism) return;
+      const pg = queue.shift();
+      if (!pg.originalText) pg.originalText = pg.text;
+      try {
+        const result = await geminiCorrectRetry(pg.text, pg.num);
+        if (!correctionSanityOk(pg.text, result.text))
+          throw new GeminiError("ပြင်ထားတဲ့စာက မူရင်းနဲ့ အရမ်းကွာနေလို့ မသုံးပါ", 0, false);
+        pg.correctedText = result.text;
+        pg.text = result.text;
+        pg.corrected = true;
+        doneCount++;
+        log("✏️ စာမျက်နှာ " + pg.num + " — စာလုံးပေါင်း ပြင်ပြီးပြီ" +
+            (result.switched ? " (" + result.modelUsed + " နဲ့)" : ""));
+      } catch (e) {
+        if (state.cancelled || e.code === -1) {
+          log("⏹ စာမျက်နှာ " + pg.num + " — ရပ်လိုက်လို့ စာလုံးပေါင်း မပြင်ရသေးပါ (မူရင်းအတိုင်း ရှိတယ်)");
+        } else {
+          failCount++;
+          log("✘ စာမျက်နှာ " + pg.num + " — စာလုံးပေါင်း ပြင်မရပါ: " + e.message +
+              " (မူရင်းစာ အတိုင်းပဲ ထားထားတယ်)");
+          if (e.fatal && !state.fatal) state.fatal = e;
+        }
+      }
+      if (isCurrent(pg)) { showBadge(pg); $("pageText").value = pg.text || ""; }
+      saveProgress();
+      const finished = doneCount + failCount;
+      $("progressBar").style.width =
+        Math.round(finished / Math.max(1, list.length) * 100) + "%";
+      if (!state.cancelled)
+        setStatus("✏️ စာလုံးပေါင်း ပြင်နေပါတယ်… " + finished + " / " + list.length + " မျက်နှာ");
+    }
+  }
+  await Promise.all([worker(0), worker(1)]);
+  return {doneCount, failCount};
+}
+async function runCorrection(list){
+  if (!list.length) return {doneCount: 0, failCount: 0};
+  state.cancelled = false; state.fatal = null; state.running = true;
+  state.parallelism = 2; state.throttled = false;
+  $("convertBtn").disabled = true; $("correctBtn").disabled = true;
+  $("cancelBtn").style.display = "";
+  $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
+  setStatus("✏️ စာလုံးပေါင်း ပြင်နေပါတယ်… 0 / " + list.length + " မျက်နှာ");
+  const res = await correctPages(list);
+  state.running = false;
+  $("convertBtn").disabled = !state.kind; $("correctBtn").disabled = false;
+  $("cancelBtn").style.display = "none";
+  if (state.fatal)
+    setStatus("⛔ စာလုံးပေါင်း ပြင်တာ ရပ်သွားပါတယ် — " + state.fatal.message +
+              "။ ပြင်ပြီးသား " + res.doneCount + " မျက်နှာ သိမ်းထားပြီး၊ ကျန်တာ မူရင်းအတိုင်းပါ။");
+  else if (state.cancelled)
+    setStatus("⏹ စာလုံးပေါင်း ပြင်တာ ရပ်လိုက်ပါပြီ — ပြင်ပြီး " + res.doneCount +
+              " မျက်နှာ၊ ကျန်တာ မူရင်းအတိုင်းပါ။");
+  else
+    setStatus("✏️ စာလုံးပေါင်း ပြင်ပြီးပါပြီ — " + res.doneCount + " မျက်နှာ" +
+              (res.failCount ? "၊ မအောင်မြင်တာ " + res.failCount + " မျက်နှာ (မူရင်းအတိုင်း ထားထားတယ်)" : "") +
+              "။ အခု DOCX/EPUB တခါတည်း ထုတ်လို့ရပြီ။");
+  updatePageSelect(); showPage(state.current); updateRetryFailedBtn();
+  saveProgress();
+  maybeAutoSaveFirebase();
+  return res;
 }
 $("testKeyBtn").addEventListener("click", async () => {
   const out = $("testKeyResult");
@@ -626,6 +965,8 @@ function saveProgress(){
       apology: $("apologyToggle").checked,
       pages: state.pages.map(pg => ({
         num: pg.num, text: pg.text, source: pg.source,
+        originalText: pg.originalText || "", correctedText: pg.correctedText || "",
+        corrected: !!pg.corrected,
         status: pg.status === "working" ? "pending" : pg.status,
         error: pg.error || ""
       }))
@@ -651,6 +992,8 @@ function applySavedProgress(data, withFile){
   state.pages = data.pages.map(pg => {
     const out = {
       num: pg.num, text: pg.text || "", source: pg.source || "",
+      originalText: pg.originalText || "", correctedText: pg.correctedText || "",
+      corrected: !!pg.corrected,
       status: pg.status === "done" ? "done" : (pg.status === "error" ? "error" : "pending"),
       error: pg.error || ""
     };
@@ -709,7 +1052,8 @@ async function processPage(pg, opts){
     if (!forceGemini && $("useTextLayer").checked && state.kind === "pdf") {
       const t = await pageTextLayer(pg.num);
       if (textQualityOk(t)) {
-        pg.text = t; pg.source = "text"; pg.status = "done"; pg.error = "";
+        pg.text = t; pg.originalText = t; pg.correctedText = ""; pg.corrected = false;
+        pg.source = "text"; pg.status = "done"; pg.error = "";
         log("✔ စာမျက်နှာ " + pg.num + " — PDF text တိုက်ရိုက်ယူပြီး");
         return;
       }
@@ -720,7 +1064,9 @@ async function processPage(pg, opts){
     const canvas = await pageCanvas(pg.num, 2200);
     const b64 = canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
     const result = await geminiOcrRetry(b64, pg.num);
-    pg.text = result.text; pg.source = "gemini"; pg.status = "done"; pg.error = "";
+    pg.text = result.text; pg.originalText = result.text;
+    pg.correctedText = ""; pg.corrected = false;
+    pg.source = "gemini"; pg.status = "done"; pg.error = "";
     log("✔ စာမျက်နှာ " + pg.num + " — Gemini scan ပြီးပြီ" +
         (result.switched ? " (" + result.modelUsed + " နဲ့)" : ""));
   } catch (e) {
@@ -764,6 +1110,19 @@ async function runPages(list, opts){
     }
   }
   await Promise.all([worker(0), worker(1)]);
+  let correctedNote = "";
+  if ($("autoCorrect").checked && !state.cancelled && !state.fatal) {
+    const toCorrect = correctablePages(list);
+    if (toCorrect.length) {
+      setStatus("✏️ OCR ပြီးပြီ — စာလုံးပေါင်း ဆက်ပြင်နေပါတယ်… 0 / " +
+                toCorrect.length + " မျက်နှာ");
+      log("✏️ စာလုံးပေါင်း အလိုအလျောက် ပြင်မယ် (" + toCorrect.length + " မျက်နှာ)");
+      $("progressBar").style.width = "0%";
+      const cres = await correctPages(toCorrect);
+      correctedNote = " • စာလုံးပေါင်း ပြင်ပြီး " + cres.doneCount + " မျက်နှာ" +
+        (cres.failCount ? " (မအောင်မြင်တာ " + cres.failCount + ")" : "");
+    }
+  }
   state.running = false;
   $("convertBtn").disabled = !state.kind;
   $("cancelBtn").style.display = "none";
@@ -778,10 +1137,12 @@ async function runPages(list, opts){
     setStatus("⚠️ ပြီးပါပြီ ဒါပေမယ့် — " + countsText() +
               "။ မအောင်မြင်တာတွေကို “ပြန် scan ရန်” ခလုတ်နဲ့ ထပ်ကြိုးစားလို့ရတယ်။");
   else
-    setStatus("🎉 အားလုံး ပြီးပါပြီ — " + countsText());
+    setStatus("🎉 အားလုံး ပြီးပါပြီ — " + countsText() + correctedNote +
+              "။ DOCX/EPUB တခါတည်း ထုတ်လို့ရပြီ။");
   if (c.done) $("exportCard").style.display = "block";
   updatePageSelect(); showPage(state.current); updateRetryFailedBtn();
   saveProgress();
+  maybeAutoSaveFirebase();
 }
 function checkKeyAndModel(){
   if (!currentKey()) {
@@ -812,7 +1173,8 @@ $("convertBtn").addEventListener("click", async () => {
       !($("forceGemini").checked && old.source === "text");
     state.pages.push(keepOld
       ? old
-      : {num: n, text: "", source: "", status: "pending", error: ""});
+      : {num: n, text: "", originalText: "", correctedText: "", corrected: false,
+         source: "", status: "pending", error: ""});
   }
   state.current = 0;
   $("log").textContent = "";
@@ -885,7 +1247,36 @@ function showBadge(p){
   const [cls, txt] = badgeInfo(p);
   $("pageBadge").className = cls; $("pageBadge").textContent = txt;
   $("retryPage").style.display = state.running ? "none" : "";
+  const cb = $("correctedBadge"), tb = $("toggleOriginalBtn");
+  if (p.corrected) {
+    cb.style.display = ""; cb.textContent = "✏️ စာလုံးပေါင်း ပြင်ပြီး";
+    tb.style.display = state.running ? "none" : "";
+    tb.textContent = "မူရင်း ပြရန်/သုံးရန်";
+  } else if (p.originalText && p.correctedText) {
+    cb.style.display = ""; cb.textContent = "မူရင်း သုံးနေတယ်";
+    tb.style.display = state.running ? "none" : "";
+    tb.textContent = "ပြင်ထားတာ ပြန်သုံးရန်";
+  } else {
+    cb.style.display = "none"; tb.style.display = "none";
+  }
 }
+$("toggleOriginalBtn").addEventListener("click", () => {
+  const p = state.pages[state.current];
+  if (!p || state.running) return;
+  if (p.corrected) {
+    p.correctedText = $("pageText").value;      // keep edits to corrected text
+    p.text = p.originalText || p.text;
+    p.corrected = false;
+    log("↩️ စာမျက်နှာ " + p.num + " — မူရင်း OCR စာသားကို ပြန်သုံးလိုက်ပြီ");
+  } else if (p.correctedText) {
+    p.originalText = $("pageText").value;       // keep edits to original text
+    p.text = p.correctedText;
+    p.corrected = true;
+    log("✏️ စာမျက်နှာ " + p.num + " — ပြင်ထားတဲ့စာကို ပြန်သုံးလိုက်ပြီ");
+  }
+  $("pageText").value = p.text || "";
+  showBadge(p); saveProgress();
+});
 function updatePageSelect(){
   const sel = $("pageSelect");
   sel.innerHTML = state.pages.map((p, i) => {
@@ -917,6 +1308,8 @@ $("pageText").addEventListener("input", e => {
   const p = state.pages[state.current];
   if (p) {
     p.text = e.target.value;
+    if (p.corrected) p.correctedText = e.target.value;
+    else if (p.originalText) p.originalText = e.target.value;
     if (p.status === "error" && p.text.trim()) { p.status = "done"; showBadge(p); updatePageSelect(); }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { saveProgress(); updateRetryFailedBtn(); }, 500);
@@ -1170,6 +1563,7 @@ async function buildDocx(){
 
 async function doExport(kind){
   const out = $("exportStatus");
+  autoFillTitleAuthor();
   try {
     out.textContent = "ထုတ်နေပါတယ်…";
     const base = safeName(bookTitle()) + (bookAuthor() ? "-" + safeName(bookAuthor()) : "");
@@ -1187,9 +1581,310 @@ async function doExport(kind){
     out.innerHTML = '<span class="err">✘ ' + esc(e.message) + "</span>";
   }
 }
+$("correctBtn").addEventListener("click", async () => {
+  if (state.running) return;
+  const list = correctablePages();
+  if (!list.length) {
+    const doneAny = state.pages.some(pg => pg.status === "done" && pg.text.trim());
+    setStatus(doneAny
+      ? "✏️ စာမျက်နှာတွေ အားလုံး စာလုံးပေါင်း ပြင်ပြီးသားပါ — DOCX/EPUB ထုတ်လို့ရပြီ။"
+      : "⚠️ ပြင်ရန် OCR ပြီးသား စာသား မရှိသေးပါ — အရင် ပြောင်းရန် လုပ်ပါ။");
+    $("statusText").scrollIntoView({behavior: "smooth"});
+    return;
+  }
+  if (!checkKeyAndModel()) return;
+  log("✏️ စာလုံးပေါင်း ပြင်မယ် (" + list.length + " မျက်နှာ၊ request " + list.length + " ခု ကုန်မယ်)");
+  $("reviewCard").scrollIntoView({behavior: "smooth"});
+  await runCorrection(list);
+});
 $("exportEpub").addEventListener("click", () => doExport("epub"));
 $("exportDocx").addEventListener("click", () => doExport("docx"));
 $("exportBoth").addEventListener("click", () => doExport("both"));
+
+// ---------- Firebase save / recall (optional, config-driven) ----------
+/* No Firebase project is baked in: Myint pastes his public firebaseConfig
+   (not a secret) once; it is kept in localStorage and the compat SDKs are
+   loaded from Google's CDN only then. Book texts live in Firestore under
+   users/{uid}/projects/{id}/pages/{n}; EPUB/DOCX are regenerated from the
+   recalled text, so no Firebase Storage (Blaze/card) is needed. */
+const FB_CONFIG_KEY = "bfy_firebase_config";
+const fb = {app: null, auth: null, db: null, user: null, config: null, initPromise: null};
+function fbStatus(t, isErr){
+  $("fbStatus").innerHTML = t
+    ? '<span class="' + (isErr ? "err" : "ok") + '">' + esc(t) + "</span>" : "";
+}
+function loadScriptOnce(src){
+  return new Promise((resolve, reject) => {
+    if (document.querySelector('script[src="' + src + '"]')) return resolve();
+    const el = document.createElement("script");
+    el.src = src; el.onload = resolve;
+    el.onerror = () => reject(new Error("Firebase SDK တင်မရပါ — internet စစ်ပါ"));
+    document.head.appendChild(el);
+  });
+}
+async function initFirebase(config){
+  if (fb.app && fb.config && fb.config.projectId === config.projectId) return fb.app;
+  if (fb.initPromise) return fb.initPromise;
+  fb.initPromise = (async () => {
+    const base = "https://www.gstatic.com/firebasejs/10.12.2/";
+    await loadScriptOnce(base + "firebase-app-compat.js");
+    await loadScriptOnce(base + "firebase-auth-compat.js");
+    await loadScriptOnce(base + "firebase-firestore-compat.js");
+    if (window.firebase.apps.length) {
+      try { await window.firebase.app().delete(); } catch (e) {}
+    }
+    fb.app = window.firebase.initializeApp(config);
+    fb.auth = window.firebase.auth();
+    fb.db = window.firebase.firestore();
+    fb.config = config;
+    fb.auth.onAuthStateChanged(user => {
+      fb.user = user;
+      updateFbAuthUI();
+      if (user) listFbProjects().catch(e => fbStatus(fbErrText(e), true));
+    });
+    return fb.app;
+  })();
+  try { return await fb.initPromise; }
+  finally { fb.initPromise = null; }
+}
+function updateFbAuthUI(){
+  const hasConfig = !!fb.config;
+  $("fbAuth").style.display = hasConfig ? "block" : "none";
+  $("clearFbConfigBtn").style.display = hasConfig ? "" : "none";
+  $("fbNoConfigHint").style.display = hasConfig ? "none" : "";
+  $("fbSignInBtn").style.display = fb.user ? "none" : "";
+  $("fbSignOutBtn").style.display = fb.user ? "" : "none";
+  $("fbActions").style.display = fb.user ? "block" : "none";
+  $("fbUserInfo").textContent = fb.user
+    ? "✔ " + (fb.user.email || fb.user.displayName || "ဝင်ထားပါတယ်") : "";
+  if (!fb.user)
+    $("projectList").innerHTML = '<p class="hint">Google နဲ့ ဝင်ပြီးရင် ဒီမှာ ပေါ်လာမယ်။</p>';
+}
+function fbErrText(e){
+  const code = (e && e.code) || "";
+  if (code === "auth/unauthorized-domain")
+    return "ဒီ domain ကို Firebase မှာ ခွင့်မပြုထားသေးပါ — Firebase console → Authentication → Settings → Authorized domains မှာ myintaungicloud-spec.github.io ထည့်ပါ။";
+  if (code === "auth/popup-blocked")
+    return "Sign-in popup ကို browser က ပိတ်ထားတယ် — popup ခွင့်ပြုပြီး ပြန်ကြိုးစားပါ။";
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request")
+    return "Sign-in ကို ပိတ်လိုက်ပါတယ် — ပြန်ဝင်ကြည့်ပါ။";
+  if (code === "auth/operation-not-allowed")
+    return "Google sign-in ကို Firebase console → Authentication → Sign-in method မှာ enable အရင် လုပ်ပါ။";
+  if (code === "permission-denied")
+    return "Firestore က ခွင့်မပြုပါ — Rules မှာ ကိုယ့်ဒေတာ ကိုယ်ပဲ သုံးလို့ရတဲ့ rules ထည့်ပြီး Publish လုပ်ထားလား စစ်ပါ (အောက်က ဆောက်နည်းမှာ ပါတယ်)။";
+  if (code === "unavailable" || code === "auth/network-request-failed")
+    return "Internet ဆက်သွယ်မရပါ — connection စစ်ပြီး ပြန်ကြိုးစားပါ။";
+  return "Firebase အမှား" + (code ? " (" + code + ")" : "") + " — " +
+    ((e && e.message) || e);
+}
+$("saveFbConfigBtn").addEventListener("click", async () => {
+  const parsed = parseFirebaseConfig($("fbConfig").value);
+  const out = $("fbConfigStatus");
+  if (!parsed.ok) {
+    out.innerHTML = '<span class="err">✘ ' + esc(parsed.error) + "</span>";
+    return;
+  }
+  out.textContent = "ချိတ်နေပါတယ်…";
+  try {
+    localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(parsed.config));
+    await initFirebase(parsed.config);
+    updateFbAuthUI();
+    out.innerHTML = '<span class="ok">✔ Firebase ချိတ်ပြီးပြီ (project: ' +
+      esc(parsed.config.projectId) + ") — အခု Google နဲ့ ဝင်ပါ</span>";
+  } catch (e) {
+    out.innerHTML = '<span class="err">✘ ' + esc(fbErrText(e)) + "</span>";
+  }
+});
+$("clearFbConfigBtn").addEventListener("click", () => {
+  try { localStorage.removeItem(FB_CONFIG_KEY); } catch (e) {}
+  $("fbConfig").value = "";
+  fb.config = null; fb.user = null;
+  if (fb.auth) fb.auth.signOut().catch(() => {});
+  updateFbAuthUI();
+  $("fbConfigStatus").textContent = "config ဖျက်ပြီးပြီ";
+});
+$("fbSignInBtn").addEventListener("click", async () => {
+  if (!fb.auth) return;
+  fbStatus("Google sign-in ဖွင့်နေပါတယ်…");
+  try {
+    const provider = new window.firebase.auth.GoogleAuthProvider();
+    await fb.auth.signInWithPopup(provider);
+    fbStatus("");
+  } catch (e) { fbStatus(fbErrText(e), true); }
+});
+$("fbSignOutBtn").addEventListener("click", async () => {
+  try { await fb.auth.signOut(); fbStatus("ထွက်ပြီးပြီ"); }
+  catch (e) { fbStatus(fbErrText(e), true); }
+});
+$("fbAutosave").checked = localStorage.getItem("bfy_fb_autosave") === "1";
+$("fbAutosave").addEventListener("change", e =>
+  localStorage.setItem("bfy_fb_autosave", e.target.checked ? "1" : "0"));
+$("copyRulesBtn").addEventListener("click", async () => {
+  const txt = $("fbRules").textContent;
+  try {
+    await navigator.clipboard.writeText(txt);
+    $("copyRulesResult").innerHTML = '<span class="ok">✔ copy ကူးပြီးပြီ</span>';
+  } catch (e) {
+    $("copyRulesResult").textContent = "copy မရပါ — rules ကို ကိုယ်တိုင် select လုပ်ပြီး ကူးပါ";
+  }
+});
+
+function fbProjectsRef(){
+  return fb.db.collection("users").doc(fb.user.uid).collection("projects");
+}
+async function saveProjectToFirebase(silent){
+  if (!fb.user || !fb.db) {
+    if (!silent) fbStatus("Google နဲ့ အရင် ဝင်ပါ", true);
+    return null;
+  }
+  const donePages = state.pages.filter(pg => pg.status === "done" && pg.text.trim());
+  if (!donePages.length) {
+    if (!silent) fbStatus("သိမ်းရန် OCR ပြီးသား စာသား မရှိသေးပါ", true);
+    return null;
+  }
+  autoFillTitleAuthor();
+  const meta = {
+    title: bookTitle(), author: bookAuthor(), fileName: state.fileName,
+    totalPages: state.totalPages,
+    settings: {
+      useTextLayer: $("useTextLayer").checked,
+      forceGemini: $("forceGemini").checked,
+      apology: $("apologyToggle").checked
+    }
+  };
+  const {doc, pages} = serializeProject(meta, state.pages);
+  const ref = state.firebaseProjectId
+    ? fbProjectsRef().doc(state.firebaseProjectId)
+    : fbProjectsRef().doc();
+  const now = window.firebase.firestore.FieldValue.serverTimestamp();
+  const existing = state.firebaseProjectId ? await ref.get() : null;
+  const docData = Object.assign({}, doc, {updatedAt: now});
+  if (!existing || !existing.exists) docData.createdAt = now;
+  await ref.set(docData, {merge: true});
+  // Write pages in batches (Firestore batch limit is 500 writes).
+  const keepIds = new Set(pages.map(p => p.id));
+  const oldSnap = await ref.collection("pages").get();
+  const stale = oldSnap.docs.filter(d => !keepIds.has(d.id));
+  let batch = fb.db.batch(), ops = 0;
+  async function flush(){
+    if (ops) { await batch.commit(); batch = fb.db.batch(); ops = 0; }
+  }
+  for (const p of pages) {
+    batch.set(ref.collection("pages").doc(p.id), p.data);
+    if (++ops >= 400) await flush();
+  }
+  for (const d of stale) {
+    batch.delete(d.ref);
+    if (++ops >= 400) await flush();
+  }
+  await flush();
+  state.firebaseProjectId = ref.id;
+  if (!silent)
+    fbStatus("✔ Firebase မှာ သိမ်းပြီးပြီ — “" + doc.title + "” (" +
+             doc.doneCount + " မျက်နှာ ပြီးထား)");
+  log("☁️ Firebase မှာ သိမ်းပြီးပြီ — " + doc.title);
+  listFbProjects().catch(() => {});
+  return ref.id;
+}
+$("fbSaveProjectBtn").addEventListener("click", async () => {
+  fbStatus("သိမ်းနေပါတယ်…");
+  try { await saveProjectToFirebase(false); }
+  catch (e) { fbStatus(fbErrText(e), true); }
+});
+function maybeAutoSaveFirebase(){
+  if (!$("fbAutosave").checked || !fb.user) return;
+  saveProjectToFirebase(true)
+    .then(id => { if (id) fbStatus("✔ အလိုအလျောက် သိမ်းပြီးပြီ"); })
+    .catch(e => fbStatus("အလိုအလျောက် သိမ်းမရပါ — " + fbErrText(e), true));
+}
+async function listFbProjects(){
+  if (!fb.user || !fb.db) return;
+  const snap = await fbProjectsRef().orderBy("updatedAt", "desc").limit(50).get();
+  const box = $("projectList");
+  if (snap.empty) {
+    box.innerHTML = '<p class="hint">သိမ်းထားတာ မရှိသေးပါ — OCR ပြီးရင် “Firebase မှာ သိမ်းရန်” နှိပ်ပါ။</p>';
+    return;
+  }
+  box.innerHTML = "";
+  snap.forEach(d => {
+    const v = d.data();
+    const when = v.updatedAt && v.updatedAt.toDate
+      ? v.updatedAt.toDate().toLocaleString() : "";
+    const item = document.createElement("div");
+    item.className = "project-item";
+    item.innerHTML =
+      '<div class="meta"><b></b><br><span class="hint"></span></div>' +
+      '<button class="btn small" type="button" data-act="open">ပြန်ခေါ်ရန်</button>' +
+      '<button class="btn secondary small" type="button" data-act="delete">ဖျက်ရန်</button>';
+    item.querySelector("b").textContent = v.title || "စာအုပ်";
+    item.querySelector(".hint").textContent =
+      (v.author ? v.author + " • " : "") +
+      "ပြီးထား " + (v.doneCount || 0) + " / " + (v.pageCount || 0) + " မျက်နှာ" +
+      (when ? " • " + when : "");
+    item.querySelector('[data-act="open"]').addEventListener("click", () =>
+      openFbProject(d.id).catch(e => fbStatus(fbErrText(e), true)));
+    item.querySelector('[data-act="delete"]').addEventListener("click", () =>
+      deleteFbProject(d.id, v.title || "စာအုပ်").catch(e => fbStatus(fbErrText(e), true)));
+    box.appendChild(item);
+  });
+}
+$("fbRefreshBtn").addEventListener("click", () => {
+  fbStatus("ဖတ်နေပါတယ်…");
+  listFbProjects()
+    .then(() => fbStatus(""))
+    .catch(e => fbStatus(fbErrText(e), true));
+});
+async function openFbProject(id){
+  fbStatus("ပြန်ခေါ်နေပါတယ်…");
+  const ref = fbProjectsRef().doc(id);
+  const docSnap = await ref.get();
+  if (!docSnap.exists) { fbStatus("ဒီ file ကို မတွေ့တော့ပါ", true); return; }
+  const pagesSnap = await ref.collection("pages").orderBy("num").get();
+  const data = deserializeProject(docSnap.data(), pagesSnap.docs.map(d => d.data()));
+  state.kind = null; state.pdfDoc = null; state.imageFiles = [];
+  state.firebaseProjectId = id;
+  $("convertBtn").disabled = true;
+  $("fileInfo").textContent = "☁️ Firebase က ပြန်ခေါ်ထားတာ — " +
+    (data.fileName || data.title);
+  applySavedProgress(data, false);
+  saveProgress();
+  fbStatus("✔ ပြန်ခေါ်ပြီးပြီ — “" + data.title + "”");
+  setStatus("☁️ Firebase က ပြန်ခေါ်ပြီးပြီ — " + countsText() +
+            "။ အခု DOCX/EPUB တခါတည်း ထုတ်လို့ရပြီ။");
+  $("reviewCard").scrollIntoView({behavior: "smooth"});
+}
+async function deleteFbProject(id, title){
+  if (!confirm("“" + title + "” ကို Firebase ကနေ ဖျက်မှာလား? ပြန်ယူလို့ မရတော့ပါ။")) return;
+  fbStatus("ဖျက်နေပါတယ်…");
+  const ref = fbProjectsRef().doc(id);
+  const pagesSnap = await ref.collection("pages").get();
+  let batch = fb.db.batch(), ops = 0;
+  for (const d of pagesSnap.docs) {
+    batch.delete(d.ref);
+    if (++ops >= 400) { await batch.commit(); batch = fb.db.batch(); ops = 0; }
+  }
+  if (ops) await batch.commit();
+  await ref.delete();
+  if (state.firebaseProjectId === id) state.firebaseProjectId = null;
+  fbStatus("✔ ဖျက်ပြီးပြီ");
+  listFbProjects().catch(() => {});
+}
+/* Restore a previously pasted config on load (SDK loads only if present). */
+(function initFirebaseFromStorage(){
+  let saved = null;
+  try { saved = localStorage.getItem(FB_CONFIG_KEY); } catch (e) {}
+  if (!saved) { updateFbAuthUI(); return; }
+  const parsed = parseFirebaseConfig(saved);
+  if (!parsed.ok) { updateFbAuthUI(); return; }
+  $("fbConfig").value = JSON.stringify(parsed.config, null, 2);
+  initFirebase(parsed.config)
+    .then(() => updateFbAuthUI())
+    .catch(e => {
+      $("fbConfigStatus").innerHTML =
+        '<span class="err">✘ ' + esc(fbErrText(e)) + "</span>";
+    });
+})();
+
 </script>
 </body>
 </html>
