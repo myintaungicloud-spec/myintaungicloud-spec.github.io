@@ -82,6 +82,15 @@
 </header>
 <main>
 
+  <section class="card" id="restoreCard" style="display:none;background:#fff3d6">
+    <h2>💾 အရင်လုပ်ထားတာ တွေ့ပါတယ်</h2>
+    <p id="restoreInfo" style="margin:0 0 12px"></p>
+    <p style="display:flex;gap:12px;flex-wrap:wrap;margin:0">
+      <button class="btn" id="restoreBtn" type="button">အရင်ရလဒ်များ ပြန်ယူရန်</button>
+      <button class="btn secondary" id="discardRestoreBtn" type="button">ဖျက်ပြီး အသစ်စရန်</button>
+    </p>
+  </section>
+
   <section class="card">
     <h2>၁။ PDF / ပုံ ရွေးရန်</h2>
     <div class="filepick" id="filePick">
@@ -124,6 +133,9 @@
         <input type="text" id="customModel" placeholder="gemini-...">
       </div>
     </div>
+    <label class="check"><input type="checkbox" id="autoFallback" checked>
+      <span>model အလုပ်များရင် အမြန် model ကို အလိုအလျောက် ပြောင်းရန်
+      (Google server 503 ဖြစ်ရင် gemini-3.5-flash-lite နဲ့ ဆက်လုပ်ပေးမယ်)</span></label>
     <p style="margin:14px 0 0">
       <button class="btn secondary small" id="testKeyBtn" type="button">key စမ်းရန်</button>
       <span id="testKeyResult"></span>
@@ -149,6 +161,7 @@
     <p style="margin:16px 0 0;display:flex;gap:12px;flex-wrap:wrap">
       <button class="btn" id="convertBtn" type="button" disabled>▶ ပြောင်းရန် စတင်ပါ</button>
       <button class="btn danger" id="cancelBtn" type="button" style="display:none">ရပ်ရန်</button>
+      <button class="btn secondary" id="retryFailedBtn" type="button" style="display:none">မအောင်မြင်တဲ့ စာမျက်နှာများ ပြန် scan ရန်</button>
     </p>
     <div class="progresswrap" id="progressWrap"><div id="progressBar"></div></div>
     <div id="statusText"></div>
@@ -182,7 +195,7 @@
   </section>
 
 </main>
-<footer>Books for you • PDF OCR Web App v0.1 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v0.2 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -225,7 +238,11 @@ const state = {
   current: 0,          // index into pages for review
   running: false,
   cancelled: false,
-  fatal: null
+  fatal: null,
+  parallelism: 2,
+  throttled: false,
+  activeControllers: new Set(),
+  restoredFrom: null
 };
 
 // ---------- settings ----------
@@ -247,6 +264,9 @@ function currentModel(){
     ? $("customModel").value.trim() : $("modelSelect").value;
 }
 function currentKey(){ return $("apiKey").value.trim(); }
+$("autoFallback").checked = localStorage.getItem("bfy_auto_fallback") !== "0";
+$("autoFallback").addEventListener("change", e =>
+  localStorage.setItem("bfy_auto_fallback", e.target.checked ? "1" : "0"));
 
 // ---------- file picking ----------
 $("filePick").addEventListener("click", () => $("fileInput").click());
@@ -281,7 +301,18 @@ $("fileInput").addEventListener("change", async e => {
       $("bookTitle").value = state.fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
     }
     $("convertBtn").disabled = false;
-    setStatus("အဆင်သင့်ဖြစ်ပြီ။ API key ထည့်ပြီး “ပြောင်းရန် စတင်ပါ” နှိပ်ပါ။");
+    const saved = loadSavedProgress();
+    if (saved && saved.fileName === state.fileName &&
+        saved.totalPages === state.totalPages &&
+        saved.pages.some(pg => pg.status === "done" && pg.text)) {
+      applySavedProgress(saved, true);
+      $("restoreCard").style.display = "none";
+      setStatus("💾 ဒီဖိုင်အတွက် ပြီးထားတဲ့ စာမျက်နှာတွေ ပြန်တွေ့ပါတယ် — " +
+        countsText() + "။ “ပြောင်းရန် စတင်ပါ” နှိပ်ရင် ကျန်တာပဲ ဆက် scan မယ်။");
+      log("💾 အရင် progress ပြန်ယူပြီး — ပြီးထားတာတွေ မပျောက်ပါ");
+    } else {
+      setStatus("အဆင်သင့်ဖြစ်ပြီ။ API key ထည့်ပြီး “ပြောင်းရန် စတင်ပါ” နှိပ်ပါ။");
+    }
   } catch (err) {
     $("fileInfo").innerHTML = '<span class="err">ဖိုင်ဖွင့်မရပါ — ' + esc(err.message) + "</span>";
     $("convertBtn").disabled = true;
@@ -359,18 +390,23 @@ function burmeseHttpError(code, detail){
   if (code >= 500) return new GeminiError("Google server အမှား (" + code + ") — ပြန်ကြိုးစားနေပါတယ်…", code, false);
   return new GeminiError("Gemini အမှား (" + code + ") " + detail, code, false);
 }
-async function geminiOcr(jpegB64){
-  const model = currentModel();
+async function geminiOcrWithModel(jpegB64, model){
+  const controller = new AbortController();
+  state.activeControllers.add(controller);
   let res;
   try {
     res = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/" +
         encodeURIComponent(model) + ":generateContent",
-      {method: "POST",
+      {method: "POST", signal: controller.signal,
        headers: {"Content-Type": "application/json", "x-goog-api-key": currentKey()},
        body: JSON.stringify(buildGeminiBody(jpegB64))});
   } catch (e) {
+    if (state.cancelled || e.name === "AbortError")
+      throw new GeminiError("ရပ်လိုက်ပါပြီ", -1, false);
     throw new GeminiError("Internet ဆက်သွယ်မရပါ — connection စစ်ပါ။", 0, false);
+  } finally {
+    state.activeControllers.delete(controller);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -382,20 +418,118 @@ async function geminiOcr(jpegB64){
   if (!text) throw new GeminiError("Gemini က စာသား ပြန်မပေးပါ — ဒီမျက်နှာ ပြန် scan ကြည့်ပါ။", 0, false);
   return text;
 }
-async function geminiOcrRetry(jpegB64){
-  const waits = [3000, 8000, 20000];
-  let lastErr;
-  for (let attempt = 0; attempt <= waits.length; attempt++) {
-    if (state.cancelled) throw new GeminiError("ရပ်လိုက်ပါပြီ", 0, true);
-    try { return await geminiOcr(jpegB64); }
-    catch (e) {
-      lastErr = e;
-      if (e.fatal || attempt === waits.length) throw e;
-      log("⏳ " + e.message + " (" + (waits[attempt]/1000) + " စက္ကန့် စောင့်မယ်)");
-      await sleep(waits[attempt]);
+
+// === OCR RETRY LOGIC START (pure logic, unit-tested with mock fetch) ===
+const BACKOFF_BASE_MS = [5000, 15000, 30000, 60000];
+function backoffMs(retryIndex, rand){
+  const base = BACKOFF_BASE_MS[Math.min(retryIndex, BACKOFF_BASE_MS.length - 1)];
+  const r = typeof rand === "function" ? rand() : Math.random();
+  return base + Math.round(base * 0.2 * r);   // +0–20% jitter
+}
+function fallbackModelFor(primary, autoFallback){
+  if (!autoFallback) return null;
+  if (primary === "gemini-3.8-flash") return "gemini-3.5-flash-lite";
+  if (primary === "gemini-3.5-flash-lite") return "gemini-3.8-flash";
+  return null;   // custom model: retries only, no invented fallback IDs
+}
+function isRetryableCode(code){ return code === 429 || code >= 500 || code === 0; }
+/* opts: {primaryModel, autoFallback, callModel(model,b64)->Promise<text>,
+   isCancelled(), sleep(ms,onTickSec), onWait(info), onCountdown(info,secLeft),
+   onSwitch(info), onThrottle(err,pageNum), rand}
+   Returns {text, modelUsed, switched}. Throws last error / cancelled (code -1). */
+async function geminiOcrWithFallback(jpegB64, pageNum, opts){
+  const fallback = fallbackModelFor(opts.primaryModel, opts.autoFallback);
+  const models = fallback ? [opts.primaryModel, fallback] : [opts.primaryModel];
+  let lastErr = null;
+  for (let mi = 0; mi < models.length; mi++) {
+    const model = models[mi];
+    // With a fallback waiting, don't burn the full backoff ladder on a busy
+    // primary model: 3 tries (waits ~5s, ~15s), then switch. The last model
+    // in the chain gets the full ladder: 5 tries (waits ~5/15/30/60s).
+    const maxAttempts = (mi === 0 && fallback) ? 3 : 5;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (opts.isCancelled()) {
+        const e = new Error("ရပ်လိုက်ပါပြီ"); e.code = -1; throw e;
+      }
+      try {
+        const text = await opts.callModel(model, jpegB64);
+        return {text, modelUsed: model, switched: mi > 0};
+      } catch (e) {
+        if (opts.isCancelled() || e.code === -1) throw e;
+        lastErr = e;
+        if ((e.code === 429 || e.code === 503) && opts.onThrottle)
+          opts.onThrottle(e, pageNum);
+        if (!isRetryableCode(e.code)) {
+          if (e.code === 404 && mi === 0 && fallback) break;  // try fallback model
+          throw e;
+        }
+        if (attempt < maxAttempts) {
+          const waitMs = backoffMs(attempt - 1, opts.rand);
+          const info = {pageNum, model, code: e.code, attempt: attempt + 1,
+                        maxAttempts, waitMs};
+          if (opts.onWait) opts.onWait(info);
+          await opts.sleep(waitMs, secLeft => {
+            if (opts.onCountdown) opts.onCountdown(info, secLeft);
+          });
+        }
+      }
     }
+    if (mi === 0 && fallback && opts.onSwitch)
+      opts.onSwitch({pageNum, from: models[0], to: fallback,
+                     code: lastErr ? lastErr.code : 0});
   }
   throw lastErr;
+}
+// === OCR RETRY LOGIC END ===
+
+function sleepCancellable(ms, onTickSec){
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const tick = () => {
+      if (state.cancelled || state.fatal) {
+        clearInterval(timer);
+        const e = new Error("ရပ်လိုက်ပါပြီ"); e.code = -1; reject(e); return;
+      }
+      const left = Math.ceil((ms - (Date.now() - started)) / 1000);
+      if (left <= 0) { clearInterval(timer); resolve(); }
+      else if (onTickSec) onTickSec(left);
+    };
+    const timer = setInterval(tick, 250);
+    tick();
+  });
+}
+function waitStatusText(info, secLeft){
+  const why = info.code === 429
+    ? "limit ပြည့်နေလို့" : "Google model အလုပ်များနေလို့ (" + info.code + ")";
+  return "⏳ စာမျက်နှာ " + info.pageNum + " — " + why + "၊ " + info.attempt +
+    " ကြိမ်မြောက် ပြန်ကြိုးစားဖို့ " + secLeft + " စက္ကန့် စောင့်နေပါတယ်…";
+}
+async function geminiOcrRetry(jpegB64, pageNum){
+  return geminiOcrWithFallback(jpegB64, pageNum, {
+    primaryModel: currentModel(),
+    autoFallback: $("autoFallback").checked,
+    callModel: (model, b64) => geminiOcrWithModel(b64, model),
+    isCancelled: () => state.cancelled,
+    sleep: sleepCancellable,
+    onWait: info => {
+      setStatus(waitStatusText(info, Math.ceil(info.waitMs / 1000)));
+      log("⏳ စာမျက်နှာ " + info.pageNum + " — " + info.model + " က " + info.code +
+          " ပြန်ပေးတယ်၊ " + Math.round(info.waitMs / 1000) +
+          " စက္ကန့်စောင့်ပြီး " + info.attempt + " ကြိမ်မြောက် ပြန်ကြိုးစားမယ်");
+    },
+    onCountdown: (info, secLeft) => setStatus(waitStatusText(info, secLeft)),
+    onSwitch: info => {
+      const msg = "🔀 စာမျက်နှာ " + info.pageNum + " — " + info.from +
+        " အလုပ်များနေလို့ အမြန် model " + info.to + " ကို အလိုအလျောက် ပြောင်းသုံးနေပါတယ်";
+      setStatus(msg); log(msg);
+    },
+    onThrottle: () => {
+      if (!state.throttled) {
+        state.throttled = true; state.parallelism = 1;
+        log("🐢 Google server အလုပ်များနေလို့ တစ်မျက်နှာချင်းစီ ဖြည်းဖြည်းချင်း ဆက်လုပ်မယ်");
+      }
+    }
+  });
 }
 $("testKeyBtn").addEventListener("click", async () => {
   const out = $("testKeyResult");
@@ -425,80 +559,254 @@ function log(t){
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function processPage(p){
-  p.status = "working"; updatePageSelect(); if (isCurrent(p)) showBadge(p);
+// ---------- progress persistence (localStorage, no PDF file, no API key) ----------
+const PROGRESS_KEY = "bfy_ocr_progress_v1";
+let saveWarned = false;
+function saveProgress(){
+  // Never wipe a saved finished run with an empty in-memory state
+  // (e.g. toggling a setting before pressing "restore").
+  if (!state.pages.length) {
+    const existing = loadSavedProgress();
+    if (existing && existing.pages.some(pg => pg.status === "done" && pg.text)) return;
+  }
+  try {
+    const data = {
+      savedAt: Date.now(),
+      fileName: state.fileName, totalPages: state.totalPages,
+      title: $("bookTitle").value, author: $("bookAuthor").value,
+      pageFrom: $("pageFrom").value, pageTo: $("pageTo").value,
+      useTextLayer: $("useTextLayer").checked,
+      apology: $("apologyToggle").checked,
+      pages: state.pages.map(pg => ({
+        num: pg.num, text: pg.text, source: pg.source,
+        status: pg.status === "working" ? "pending" : pg.status,
+        error: pg.error || ""
+      }))
+    };
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(data));
+  } catch (e) {
+    if (!saveWarned) {
+      saveWarned = true;
+      log("⚠️ Browser storage ပြည့်နေလို့ progress ကို သိမ်းမရပါ — page ကို reload မလုပ်ပါနဲ့");
+    }
+  }
+}
+function loadSavedProgress(){
+  try {
+    const raw = localStorage.getItem(PROGRESS_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.pages)) return null;
+    return data;
+  } catch (e) { return null; }
+}
+function applySavedProgress(data, withFile){
+  state.pages = data.pages.map(pg => ({
+    num: pg.num, text: pg.text || "", source: pg.source || "",
+    status: pg.status === "done" ? "done" : (pg.status === "error" ? "error" : "pending"),
+    error: pg.error || ""
+  }));
+  state.current = 0;
+  if (!withFile) {
+    state.fileName = data.fileName || ""; state.totalPages = data.totalPages || state.pages.length;
+    state.restoredFrom = {fileName: data.fileName, totalPages: data.totalPages};
+  }
+  $("bookTitle").value = data.title || $("bookTitle").value;
+  $("bookAuthor").value = data.author || "";
+  if (data.pageFrom) $("pageFrom").value = data.pageFrom;
+  if (data.pageTo) $("pageTo").value = data.pageTo;
+  if (typeof data.useTextLayer === "boolean") $("useTextLayer").checked = data.useTextLayer;
+  if (typeof data.apology === "boolean") $("apologyToggle").checked = data.apology;
+  $("reviewCard").style.display = "block";
+  if (state.pages.some(pg => pg.status === "done"))
+    $("exportCard").style.display = "block";
+  updatePageSelect(); showPage(0); updateRetryFailedBtn();
+}
+function pageCounts(){
+  return {
+    done: state.pages.filter(pg => pg.status === "done").length,
+    error: state.pages.filter(pg => pg.status === "error").length,
+    remaining: state.pages.filter(pg => pg.status === "pending" || pg.status === "working").length,
+    total: state.pages.length
+  };
+}
+function countsText(){
+  const c = pageCounts();
+  return "ပြီးပြီး " + c.done + " မျက်နှာ၊ အမှား " + c.error +
+         " မျက်နှာ၊ ကျန် " + c.remaining + " မျက်နှာ (စုစုပေါင်း " + c.total + ")";
+}
+function failedPages(){
+  return state.pages.filter(pg => pg.status === "error" ||
+    ((pg.status === "pending") && !pg.text.trim()));
+}
+function updateRetryFailedBtn(){
+  const n = state.running ? 0 : failedPages().length;
+  const btn = $("retryFailedBtn");
+  btn.style.display = n ? "" : "none";
+  if (n) btn.textContent = "မအောင်မြင်တဲ့ စာမျက်နှာများ ပြန် scan ရန် (" + n + " မျက်နှာ)";
+}
+
+async function processPage(pg){
+  pg.status = "working"; updatePageSelect(); if (isCurrent(pg)) showBadge(pg);
   try {
     if ($("useTextLayer").checked && state.kind === "pdf") {
-      const t = await pageTextLayer(p.num);
+      const t = await pageTextLayer(pg.num);
       if (looksLikeRealText(t)) {
-        p.text = t; p.source = "text"; p.status = "done"; p.error = "";
-        log("✔ စာမျက်နှာ " + p.num + " — text layer က တိုက်ရိုက်ယူပြီး");
+        pg.text = t; pg.source = "text"; pg.status = "done"; pg.error = "";
+        log("✔ စာမျက်နှာ " + pg.num + " — text layer က တိုက်ရိုက်ယူပြီး");
         return;
       }
     }
-    const canvas = await pageCanvas(p.num, 2200);
+    if (state.cancelled) { pg.status = "pending"; return; }
+    const canvas = await pageCanvas(pg.num, 2200);
     const b64 = canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
-    p.text = await geminiOcrRetry(b64);
-    p.source = "gemini"; p.status = "done"; p.error = "";
-    log("✔ စာမျက်နှာ " + p.num + " — Gemini scan ပြီးပြီ");
+    const result = await geminiOcrRetry(b64, pg.num);
+    pg.text = result.text; pg.source = "gemini"; pg.status = "done"; pg.error = "";
+    log("✔ စာမျက်နှာ " + pg.num + " — Gemini scan ပြီးပြီ" +
+        (result.switched ? " (" + result.modelUsed + " နဲ့)" : ""));
   } catch (e) {
-    p.status = "error"; p.error = e.message;
-    log("✘ စာမျက်နှာ " + p.num + " — " + e.message);
-    if (e.fatal && !state.fatal) state.fatal = e;
+    if (state.cancelled || e.code === -1) {
+      pg.status = pg.text.trim() ? "done" : "pending"; pg.error = "";
+      log("⏹ စာမျက်နှာ " + pg.num + " — ရပ်လိုက်လို့ ကျန်ခဲ့တယ်");
+    } else {
+      pg.status = "error"; pg.error = e.message;
+      log("✘ စာမျက်နှာ " + pg.num + " — " + e.message);
+      if (e.fatal && !state.fatal) state.fatal = e;
+    }
   } finally {
-    updatePageSelect(); if (isCurrent(p)) { showBadge(p); $("pageText").value = p.text || ""; }
+    updatePageSelect();
+    if (isCurrent(pg)) { showBadge(pg); $("pageText").value = pg.text || ""; }
+    saveProgress();
   }
 }
 
+/* Run OCR over the given pages only; completed pages elsewhere are untouched. */
+async function runPages(list){
+  state.cancelled = false; state.fatal = null; state.running = true;
+  state.parallelism = 2; state.throttled = false;
+  $("convertBtn").disabled = true; $("cancelBtn").style.display = "";
+  $("retryFailedBtn").style.display = "none";
+  $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
+  $("reviewCard").style.display = "block";
+  updatePageSelect();
+  let doneInRun = 0;
+  const queue = [...list];
+  async function worker(id){
+    while (queue.length && !state.cancelled && !state.fatal) {
+      if (id >= state.parallelism) return;   // throttled down to 1 at a time
+      const pg = queue.shift();
+      await processPage(pg);
+      doneInRun++;
+      $("progressBar").style.width =
+        Math.round(doneInRun / Math.max(1, list.length) * 100) + "%";
+      if (!state.cancelled)
+        setStatus("လုပ်နေပါတယ်… ဒီအသုတ်မှာ " + doneInRun + " / " + list.length +
+                  " မျက်နှာ • " + countsText());
+    }
+  }
+  await Promise.all([worker(0), worker(1)]);
+  state.running = false;
+  $("convertBtn").disabled = !state.kind;
+  $("cancelBtn").style.display = "none";
+  const c = pageCounts();
+  if (state.fatal)
+    setStatus("⛔ ရပ်သွားပါတယ် — " + state.fatal.message + " • " + countsText() +
+              "။ ပြီးထားတာတွေ မပျောက်ပါ။");
+  else if (state.cancelled)
+    setStatus("⏹ ရပ်လိုက်ပါပြီ — " + countsText() +
+              "။ ပြီးထားတာတွေ မပျောက်ပါ၊ ကျန်တာကို “ပြန် scan ရန်” နဲ့ ဆက်လုပ်လို့ရတယ်။");
+  else if (c.error || c.remaining)
+    setStatus("⚠️ ပြီးပါပြီ ဒါပေမယ့် — " + countsText() +
+              "။ မအောင်မြင်တာတွေကို “ပြန် scan ရန်” ခလုတ်နဲ့ ထပ်ကြိုးစားလို့ရတယ်။");
+  else
+    setStatus("🎉 အားလုံး ပြီးပါပြီ — " + countsText());
+  if (c.done) $("exportCard").style.display = "block";
+  updatePageSelect(); showPage(state.current); updateRetryFailedBtn();
+  saveProgress();
+}
+function checkKeyAndModel(){
+  if (!currentKey()) {
+    setStatus("⚠️ Gemini API key အရင် ထည့်ပါ (အဆင့် ၂)။ Free key ကို aistudio.google.com မှာ ရယူနိုင်ပါတယ်။");
+    $("apiKey").focus(); return false;
+  }
+  if (!currentModel()) { setStatus("⚠️ Model အမည် ထည့်ပါ"); return false; }
+  return true;
+}
+
 $("convertBtn").addEventListener("click", async () => {
-  if (state.running) return;
+  if (state.running || !state.kind) return;
   let from = Math.max(1, parseInt($("pageFrom").value) || 1);
   let to = Math.min(state.totalPages, parseInt($("pageTo").value) || state.totalPages);
   if (to < from) [from, to] = [to, from];
-  if (!currentKey()) {
-    setStatus("⚠️ Gemini API key အရင် ထည့်ပါ (အဆင့် ၂)။ Free key ကို aistudio.google.com မှာ ရယူနိုင်ပါတယ်။");
-    $("apiKey").focus(); return;
-  }
-  if (!currentModel()) { setStatus("⚠️ Model အမည် ထည့်ပါ"); return; }
+  if (!checkKeyAndModel()) return;
 
+  // Keep already-finished pages if re-running the same range (e.g. after
+  // refresh + restore): only missing/failed pages are scanned again.
+  const existing = new Map(state.pages.map(pg => [pg.num, pg]));
+  const sameRange = state.pages.length === (to - from + 1) &&
+    state.pages.every(pg => pg.num >= from && pg.num <= to);
   state.pages = [];
-  for (let n = from; n <= to; n++)
-    state.pages.push({num: n, text: "", source: "", status: "pending", error: ""});
-  state.current = 0; state.cancelled = false; state.fatal = null; state.running = true;
-  $("convertBtn").disabled = true; $("cancelBtn").style.display = "";
-  $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
-  $("log").textContent = "";
-  $("reviewCard").style.display = "block";
-  $("exportCard").style.display = "none";
-  updatePageSelect(); showPage(0);
-  $("reviewCard").scrollIntoView({behavior: "smooth"});
-
-  let done = 0;
-  const queue = [...state.pages];
-  async function worker(){
-    while (queue.length && !state.cancelled && !state.fatal) {
-      const p = queue.shift();
-      await processPage(p);
-      done++;
-      $("progressBar").style.width = Math.round(done / state.pages.length * 100) + "%";
-      setStatus("ပြီးစီးမှု " + done + " / " + state.pages.length + " မျက်နှာ");
-    }
+  for (let n = from; n <= to; n++) {
+    const old = sameRange ? existing.get(n) : null;
+    state.pages.push(old && old.status === "done" && old.text.trim()
+      ? old
+      : {num: n, text: "", source: "", status: "pending", error: ""});
   }
-  await Promise.all([worker(), worker()]);
-  state.running = false;
-  $("convertBtn").disabled = false; $("cancelBtn").style.display = "none";
-  const okCount = state.pages.filter(p => p.status === "done").length;
-  const errCount = state.pages.filter(p => p.status === "error").length;
-  if (state.fatal) setStatus("⛔ ရပ်သွားပါတယ် — " + state.fatal.message);
-  else if (state.cancelled) setStatus("ရပ်လိုက်ပါပြီ။ ပြီးထားတဲ့ " + okCount + " မျက်နှာကို ဆက်သုံးလို့ရတယ်။");
-  else setStatus("🎉 ပြီးပါပြီ — အောင်မြင် " + okCount + " မျက်နှာ" +
-    (errCount ? "၊ အမှား " + errCount + " မျက်နှာ (မျက်နှာရွေးပြီး ပြန် scan လို့ရတယ်)" : ""));
-  if (okCount) $("exportCard").style.display = "block";
-  updatePageSelect(); showPage(state.current);
+  state.current = 0;
+  $("log").textContent = "";
+  const kept = state.pages.filter(pg => pg.status === "done").length;
+  if (kept) log("💾 ပြီးထားတဲ့ " + kept + " မျက်နှာကို ထိန်းထားပြီး ကျန်တာပဲ scan မယ်");
+  const todo = state.pages.filter(pg => pg.status !== "done");
+  showPage(0);
+  $("reviewCard").scrollIntoView({behavior: "smooth"});
+  if (!todo.length) {
+    setStatus("🎉 ဒီစာမျက်နှာတွေ အားလုံး ပြီးထားပြီးသားပါ — " + countsText());
+    $("exportCard").style.display = "block"; updateRetryFailedBtn(); return;
+  }
+  await runPages(todo);
+});
+$("retryFailedBtn").addEventListener("click", async () => {
+  if (state.running) return;
+  const list = failedPages();
+  if (!list.length) return;
+  if (!state.kind) {
+    setStatus("⚠️ ပြန် scan ဖို့ မူလ PDF/ပုံဖိုင်ကို အရင် ပြန်ရွေးပေးပါ " +
+              "(ပြီးထားတဲ့ စာသားတွေက သိမ်းထားပြီးသားပါ၊ မပျောက်ပါ)။");
+    $("filePick").scrollIntoView({behavior: "smooth"}); return;
+  }
+  if (!checkKeyAndModel()) return;
+  log("🔁 မအောင်မြင်တဲ့ " + list.length + " မျက်နှာကို ပြန် scan မယ်");
+  await runPages(list);
 });
 $("cancelBtn").addEventListener("click", () => {
-  state.cancelled = true; setStatus("ရပ်နေပါတယ်…");
+  state.cancelled = true;
+  for (const c of state.activeControllers) { try { c.abort(); } catch (e) {} }
+  setStatus("⏹ ရပ်လိုက်ပါပြီ — လုပ်လက်စတွေ ရပ်နေပါတယ်… • " + countsText());
 });
+
+// ---------- restore previous progress ----------
+(function initRestore(){
+  const data = loadSavedProgress();
+  if (!data) return;
+  const doneCount = data.pages.filter(pg => pg.status === "done" && pg.text).length;
+  if (!doneCount) return;
+  const when = data.savedAt ? new Date(data.savedAt).toLocaleString() : "";
+  $("restoreInfo").textContent =
+    "“" + (data.title || data.fileName || "စာအုပ်") + "” — ပြီးထားတဲ့ စာမျက်နှာ " +
+    doneCount + " / " + data.pages.length + " မျက်နှာ သိမ်းထားပါတယ်" +
+    (when ? " (" + when + ")" : "") +
+    "။ ပြန်ယူရင် EPUB/DOCX တန်းထုတ်လို့ရတယ်၊ ကျန်တဲ့မျက်နှာတွေ ဆက် scan ဖို့တော့ မူလ PDF ကို ပြန်ရွေးပေးရမယ်။";
+  $("restoreCard").style.display = "block";
+  $("restoreBtn").addEventListener("click", () => {
+    applySavedProgress(data, false);
+    $("restoreCard").style.display = "none";
+    setStatus("💾 အရင်ရလဒ်များ ပြန်ယူပြီးပြီ — " + countsText());
+  });
+  $("discardRestoreBtn").addEventListener("click", () => {
+    try { localStorage.removeItem(PROGRESS_KEY); } catch (e) {}
+    $("restoreCard").style.display = "none";
+  });
+})();
 
 // ---------- review ----------
 function isCurrent(p){ return state.pages[state.current] === p; }
@@ -512,7 +820,8 @@ function badgeInfo(p){
 function showBadge(p){
   const [cls, txt] = badgeInfo(p);
   $("pageBadge").className = cls; $("pageBadge").textContent = txt;
-  $("retryPage").style.display = p.status === "error" ? "" : "none";
+  $("retryPage").style.display =
+    (p.status === "error" || (p.status === "pending" && !state.running)) ? "" : "none";
 }
 function updatePageSelect(){
   const sel = $("pageSelect");
@@ -531,6 +840,7 @@ async function showPage(i){
   $("pageText").value = p.text || "";
   $("prevPage").disabled = state.current === 0;
   $("nextPage").disabled = state.current === state.pages.length - 1;
+  if (!state.kind) { $("pageImg").removeAttribute("src"); return; }
   try {
     const canvas = await pageCanvas(p.num, 1000);
     if (isCurrent(p)) $("pageImg").src = canvas.toDataURL("image/jpeg", 0.8);
@@ -539,17 +849,31 @@ async function showPage(i){
 $("pageSelect").addEventListener("change", e => showPage(parseInt(e.target.value)));
 $("prevPage").addEventListener("click", () => showPage(state.current - 1));
 $("nextPage").addEventListener("click", () => showPage(state.current + 1));
+let saveTimer = null;
 $("pageText").addEventListener("input", e => {
   const p = state.pages[state.current];
-  if (p) { p.text = e.target.value; if (p.status === "error" && p.text.trim()) p.status = "done"; }
+  if (p) {
+    p.text = e.target.value;
+    if (p.status === "error" && p.text.trim()) { p.status = "done"; showBadge(p); updatePageSelect(); }
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { saveProgress(); updateRetryFailedBtn(); }, 500);
+  }
 });
+["bookTitle","bookAuthor","pageFrom","pageTo"].forEach(id =>
+  $(id).addEventListener("input", () => {
+    clearTimeout(saveTimer); saveTimer = setTimeout(saveProgress, 500);
+  }));
+["useTextLayer","apologyToggle"].forEach(id =>
+  $(id).addEventListener("change", saveProgress));
 $("retryPage").addEventListener("click", async () => {
   const p = state.pages[state.current];
   if (!p || state.running) return;
-  state.cancelled = false; state.fatal = null;
-  await processPage(p);
-  showPage(state.current);
-  if (state.pages.some(x => x.status === "done")) $("exportCard").style.display = "block";
+  if (!state.kind) {
+    setStatus("⚠️ ပြန် scan ဖို့ မူလ PDF/ပုံဖိုင်ကို အရင် ပြန်ရွေးပေးပါ။");
+    return;
+  }
+  if (!checkKeyAndModel()) return;
+  await runPages([p]);
 });
 
 // ---------- export helpers ----------
