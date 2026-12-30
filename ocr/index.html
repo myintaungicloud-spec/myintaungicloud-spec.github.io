@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Books for you — PDF OCR (EPUB / DOCX)</title>
+<meta name="description" content="မြန်မာ scan PDF တွေကို Gemini AI OCR နဲ့ EPUB / DOCX ပြောင်းပေးတဲ့ web app">
+<style>
+  :root{
+    --orange:#f59a00; --orange-dark:#d97f00; --cream:#fff8ee; --ink:#2b2118;
+    --muted:#6e5d4f; --red:#F01423; --card:#ffffff; --border:#f0ddc0;
+    --ok:#1a7f37; --err:#c0392b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--cream);color:var(--ink);
+    font-family:"Myanmar Text","Noto Sans Myanmar","Padauk",system-ui,sans-serif;
+    line-height:1.7;-webkit-text-size-adjust:100%}
+  header{background:linear-gradient(135deg,#f59a00,#f97316);color:#fff;
+    padding:14px 16px;display:flex;align-items:center;gap:14px;
+    position:sticky;top:0;z-index:10;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+  header img{width:52px;height:auto;border-radius:10px;background:#fff;padding:2px}
+  header h1{font-size:1.25rem;margin:0;line-height:1.4}
+  header p{margin:0;font-size:.9rem;opacity:.95}
+  main{max-width:900px;margin:0 auto;padding:16px 14px 60px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;
+    padding:18px;margin:16px 0;box-shadow:0 2px 8px rgba(120,72,0,.06)}
+  .card h2{margin:0 0 12px;font-size:1.1rem;color:#5a2d0c}
+  label{display:block;font-weight:600;margin:12px 0 4px}
+  input[type=text],input[type=password],input[type=number],select,textarea{
+    width:100%;padding:11px 12px;border:1.5px solid var(--border);border-radius:10px;
+    font:inherit;background:#fffdf8;color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--orange);border-color:var(--orange)}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row>div{flex:1;min-width:130px}
+  .btn{display:inline-block;background:var(--orange);color:#fff;border:0;cursor:pointer;
+    padding:12px 22px;border-radius:12px;font:inherit;font-weight:700;font-size:1.05rem;
+    box-shadow:0 3px 8px rgba(245,154,0,.35)}
+  .btn:hover{background:var(--orange-dark)}
+  .btn:disabled{background:#d8c9b4;cursor:not-allowed;box-shadow:none}
+  .btn.secondary{background:#fff;color:var(--orange-dark);border:2px solid var(--orange);box-shadow:none}
+  .btn.danger{background:var(--err);box-shadow:none}
+  .btn.small{padding:8px 16px;font-size:.95rem}
+  .hint{color:var(--muted);font-size:.92rem}
+  .note{background:#fff3d6;border:1px solid #f5d78a;border-radius:10px;padding:10px 14px;font-size:.95rem}
+  .filepick{border:2.5px dashed var(--orange);border-radius:14px;padding:22px;text-align:center;
+    background:#fffaf0;cursor:pointer}
+  .filepick:hover{background:#fff3d6}
+  .filepick .big{font-size:1.15rem;font-weight:700;color:#5a2d0c}
+  #fileInfo{margin-top:10px;font-weight:600}
+  .progresswrap{background:#f3e5cd;border-radius:99px;height:22px;overflow:hidden;margin:12px 0 6px;display:none}
+  #progressBar{background:linear-gradient(90deg,#f59a00,#f97316);height:100%;width:0%;
+    transition:width .3s;border-radius:99px}
+  #statusText{font-weight:600;min-height:1.7em}
+  #log{font-size:.9rem;color:var(--muted);max-height:150px;overflow:auto;margin-top:6px;white-space:pre-wrap}
+  .ok{color:var(--ok);font-weight:700}.err{color:var(--err);font-weight:700}
+  .check{display:flex;align-items:flex-start;gap:10px;margin:12px 0;font-weight:600;cursor:pointer}
+  .check input{width:22px;height:22px;margin-top:3px;accent-color:var(--orange);flex:none}
+  /* review */
+  #reviewCard{display:none}
+  .reviewgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:700px){.reviewgrid{grid-template-columns:1fr}}
+  #pageImg{width:100%;border:1px solid var(--border);border-radius:10px;background:#fff}
+  #pageText{min-height:420px;font-size:1.02rem;line-height:1.9}
+  .pagenav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .pagenav select{width:auto;flex:1;min-width:160px}
+  .badge{display:inline-block;padding:2px 12px;border-radius:99px;font-size:.85rem;font-weight:700}
+  .badge.gemini{background:#e8f0fe;color:#1a56db}
+  .badge.text{background:#e6f4ea;color:var(--ok)}
+  .badge.error{background:#fdecea;color:var(--err)}
+  .badge.pending{background:#f3e5cd;color:var(--muted)}
+  footer{text-align:center;color:var(--muted);font-size:.9rem;padding:10px}
+  a{color:var(--orange-dark)}
+</style>
+</head>
+<body>
+<header>
+  <img id="logoImg" alt="Books for you">
+  <div>
+    <h1>Books for you — PDF OCR</h1>
+    <p>မြန်မာ scan PDF → EPUB / DOCX (Gemini AI)</p>
+  </div>
+</header>
+<main>
+
+  <section class="card">
+    <h2>၁။ PDF / ပုံ ရွေးရန်</h2>
+    <div class="filepick" id="filePick">
+      <div class="big">📄 PDF သို့မဟုတ် ပုံ ရွေးရန် နှိပ်ပါ</div>
+      <div class="hint">Scan PDF၊ text PDF၊ JPG/PNG ပုံများ (အများကြီး ရွေးလို့ရတယ်)</div>
+    </div>
+    <input type="file" id="fileInput" accept="application/pdf,image/jpeg,image/png,image/webp" multiple hidden>
+    <div id="fileInfo"></div>
+    <div class="row">
+      <div>
+        <label for="pageFrom">စာမျက်နှာ အစ</label>
+        <input type="number" id="pageFrom" min="1" value="1">
+      </div>
+      <div>
+        <label for="pageTo">စာမျက်နှာ အဆုံး</label>
+        <input type="number" id="pageTo" min="1" value="1">
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="useTextLayer" checked>
+      <span>Text ပါတဲ့ PDF ဆိုရင် text ကို တိုက်ရိုက်ယူရန် (Gemini quota သက်သာတယ်)</span></label>
+  </section>
+
+  <section class="card">
+    <h2>၂။ Gemini API key</h2>
+    <label for="apiKey">API key (ဒီ browser ထဲမှာပဲ သိမ်းထားတယ်)</label>
+    <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off">
+    <p class="hint">Free key ရယူရန် — <a href="https://aistudio.google.com" target="_blank" rel="noopener">aistudio.google.com</a>
+      မှာ Google account နဲ့ ဝင်ပြီး <b>“Get API key” → “Create API key”</b> နှိပ်ပါ။ ပိုက်ဆံမကုန်ပါ၊ card မလိုပါ။</p>
+    <div class="row">
+      <div>
+        <label for="modelSelect">Model</label>
+        <select id="modelSelect">
+          <option value="gemini-3.8-flash">gemini-3.8-flash (အကောင်းဆုံး)</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (ပိုမြန်)</option>
+          <option value="custom">ကိုယ်တိုင် ရိုက်ထည့်ရန်…</option>
+        </select>
+      </div>
+      <div id="customModelWrap" style="display:none">
+        <label for="customModel">Model အမည်</label>
+        <input type="text" id="customModel" placeholder="gemini-...">
+      </div>
+    </div>
+    <p style="margin:14px 0 0">
+      <button class="btn secondary small" id="testKeyBtn" type="button">key စမ်းရန်</button>
+      <span id="testKeyResult"></span>
+    </p>
+    <p class="note" style="margin-top:14px">⚠️ Gemini mode က internet လိုပြီး စာမျက်နှာပုံတွေကို Google ဆီ ပို့ရပါတယ်။
+      API key ကို Google ကလွဲပြီး ဘယ်ကိုမှ မပို့ပါ။ ဒီ web app မှာ offline Tesseract မပါပါ (Android app မှာပဲ ပါတယ်)။</p>
+  </section>
+
+  <section class="card">
+    <h2>၃။ စာအုပ်အချက်အလက် နှင့် ပြောင်းရန်</h2>
+    <div class="row">
+      <div>
+        <label for="bookTitle">စာအုပ်အမည်</label>
+        <input type="text" id="bookTitle" placeholder="ဥပမာ — မသိန်းရှင်ဆီပို့ပေးပါ">
+      </div>
+      <div>
+        <label for="bookAuthor">စာရေးသူ</label>
+        <input type="text" id="bookAuthor" placeholder="ဥပမာ — နိုင်ဝင်းဆွေ">
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="apologyToggle" checked>
+      <span>တောင်းပန်လွှာ page ထည့်ရန် (EPUB မှာသာ ပါပါတယ်)</span></label>
+    <p style="margin:16px 0 0;display:flex;gap:12px;flex-wrap:wrap">
+      <button class="btn" id="convertBtn" type="button" disabled>▶ ပြောင်းရန် စတင်ပါ</button>
+      <button class="btn danger" id="cancelBtn" type="button" style="display:none">ရပ်ရန်</button>
+    </p>
+    <div class="progresswrap" id="progressWrap"><div id="progressBar"></div></div>
+    <div id="statusText"></div>
+    <div id="log"></div>
+  </section>
+
+  <section class="card" id="reviewCard">
+    <h2>၄။ စစ်ဆေး / ပြင်ဆင်ရန်</h2>
+    <div class="pagenav">
+      <button class="btn secondary small" id="prevPage" type="button">◀ အရင်</button>
+      <select id="pageSelect"></select>
+      <button class="btn secondary small" id="nextPage" type="button">နောက် ▶</button>
+      <span class="badge pending" id="pageBadge"></span>
+      <button class="btn secondary small" id="retryPage" type="button" style="display:none">ဒီမျက်နှာ ပြန် scan ရန်</button>
+    </div>
+    <div class="reviewgrid">
+      <div><img id="pageImg" alt="စာမျက်နှာပုံ"></div>
+      <div><textarea id="pageText" placeholder="OCR စာသား ဒီမှာ ပေါ်လာမယ်။ ပြင်ချင်တာ ပြင်လို့ရတယ်။"></textarea></div>
+    </div>
+  </section>
+
+  <section class="card" id="exportCard" style="display:none">
+    <h2>၅။ EPUB / DOCX ထုတ်ရန်</h2>
+    <p class="hint">စစ်ဆေး/ပြင်ပြီးသား စာသားတွေနဲ့ ထုတ်ပေးမယ်။</p>
+    <p style="display:flex;gap:12px;flex-wrap:wrap;margin:0">
+      <button class="btn" id="exportEpub" type="button">📚 EPUB ထုတ်ရန်</button>
+      <button class="btn" id="exportDocx" type="button">📝 DOCX ထုတ်ရန်</button>
+      <button class="btn secondary" id="exportBoth" type="button">နှစ်မျိုးလုံး</button>
+    </p>
+    <div id="exportStatus" style="margin-top:10px"></div>
+  </section>
+
+</main>
+<footer>Books for you • PDF OCR Web App v0.1 • Gemini AI OCR</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+"use strict";
+const LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAANYAAAEACAMAAAD4LXiaAAAB/lBMVEWfm2NeW1qiqZqdX1qrZRzaWyTUo1telJmiJhjmmyPPno5iRivicljl1ckiHx1zGhtqlGYdOVSyxqTX0KyLvcEpkpTxx10De4LVNxq0izZedITl5eIoinS94NaaPUEsTl2xsbEAAP//qqp/f3+qqv+/////AP//v//av8D5xj4AAAD+kQH9++39qZsmJib8jgH4mIdtpq7H4tWQFBu018746sz789f3inYYGBj9rKAoSWeIuLoChYv45bVXmKaNqmf1pDOYxcT9/fj12qz8++70tFT0miely8f8tyn7+/L0yonTWAb0xHXG3M721JZinaj9/O/zq0j7+u97srf8+/D7+/H3knvzu2fkYQUdISMtJRwcHiGLDRXR1a5POBptSBkNDQ4iO1RJNy/SlozLehPRZxD6s6PWgxL3pHB4DBSud2/z7OOIWBg4My95mVTiXQMlQlv2m080U2oFdXrsyK/VlzHTyJLt6OmVNjj7shqUJyqOlo6Uwb3HhnfZtq7rt48AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACc/4iDAAAAgHRSTlP///////////////////////////////////8I/////wMBAwIDBAEE//8A//7///////////////////////////8M/9D/////L////////6z/cP+PTv///////////////////////////////////////////wz//////////70MIQIAAC/9SURBVHja1X2JWxrJunezCO5ZJ3Mn58w5597vu98SwAalWxgGphGBEQGDqESNOnFLxuhMkokmEzX512+9tVd3NUt07sOtJ49RsKV+/b71e9eqNp74jaX11dXVtacwFumI0/F0feHJcA/DD9RavOsYcmQ+sBYW473G4trSwv80WGvxfsbi6tL/KFhL8X7HkCqjB9bCwtKSbmHNkpFGw62MQ4jMcDOFtKiuvhHjR2l803Yhe7q6MMyw/veqKqD2j398+6N2fFOcUpGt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";
+document.getElementById("logoImg").src = "data:image/png;base64," + LOGO_B64;
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+const PROMPT =
+  "Transcribe ALL text on this scanned Myanmar book page exactly as printed, " +
+  "in Myanmar Unicode. Preserve paragraph breaks (blank line between paragraphs) " +
+  "and dialogue. Keep chapter/section headings on their own line, separated by " +
+  "blank lines. Join words that are split across printed lines within a paragraph. " +
+  "Keep any English words, names and numbers exactly as printed. " +
+  "Omit page numbers and running headers/footers. " +
+  "Do not translate, do not summarize, do not correct the author's spelling, " +
+  "and do not add any commentary or markdown. Output only the transcribed text.";
+
+const APOLOGY_PARAS = [
+  {text:"စာအုပ်တိုက်နှင့် မူပိုင်ခွင့်ပိုင်ရှင်များသို့ လေးစားစွာ တောင်းပန်ခြင်း", cls:"ap-title"},
+  {text:"မြန်မာနိုင်ငံ၏ လက်ရှိခက်ခဲကြပ်တည်းသော အခြေအနေများ၊ စစ်ဘေး၊ စီးပွားရေးကျဆင်းမှုများနှင့် ငွေကြေးအကျပ်အတည်းများကြောင့် စာအုပ်များ ဝယ်ယူဖတ်ရှုနိုင်ရန် အခွင့်အလမ်းနှင့် အဆင်ပြေမှုများ အကန့်အသတ်ရှိလာပါသည်။ ထိုအခြေအနေများကြားတွင် စာပေချစ်မြတ်နိုးသူများ အလွယ်တကူ ဖတ်ရှုလေ့လာနိုင်စေရန် ရည်ရွယ်၍ ဤစာအုပ်ကို eBook အဖြစ် ပြောင်းလဲဖန်တီး မျှဝေထားခြင်း ဖြစ်ပါသည်။"},
+  {text:"ဤသို့ ပြုလုပ်ခြင်းသည် မူရင်းစာရေးသူ၏ ဖန်တီးမှု၊ စာအုပ်တိုက်၏ ကြိုးစားအားထုတ်မှုနှင့် ရင်းနှီးမြှုပ်နှံမှုတို့ကို ထိခိုက်စေရန် ရည်ရွယ်ခြင်း လုံးဝမရှိပါ။"},
+  {text:"မူရင်းစာရေးသူ၊ စာအုပ်တိုက်နှင့် မူပိုင်ခွင့်ပိုင်ရှင်များ၏ ခွင့်ပြုချက်မရရှိဘဲ eBook အဖြစ် ပြောင်းလဲဖန်တီးထားခြင်းအတွက် လေးစားစွာ တောင်းပန်အပ်ပါသည်။", cls:"ap-bold"},
+  {text:"ဤ eBook ကို အခကြေးငွေဖြင့် ရောင်းချခြင်း၊ ပြန်လည်ရောင်းချခြင်း၊ အခကြေးငွေဖြင့် ပြန်လည်ဖြန့်ဖြူးခြင်း သို့မဟုတ် စီးပွားဖြစ် အသုံးပြုခြင်း လုံးဝမပြုလုပ်ကြပါရန် အထူးမေတ္တာရပ်ခံအပ်ပါသည်။ စာပေကို ချစ်မြတ်နိုးသူများအကြား အသိပညာနှင့် စာပေအရသာ မျှဝေပေးလိုသည့် စိတ်ဆန္ဒတစ်ခုတည်းဖြင့်သာ ပြုလုပ်ထားခြင်း ဖြစ်ပါသည်။"},
+  {text:"စာပေဖန်တီးသူများ၏ ကြိုးစားအားထုတ်မှုကို လေးစားတန်ဖိုးထားလျက် မူရင်းစာအုပ်များကိုလည်း တတ်နိုင်သမျှ ဝယ်ယူအားပေးကြပါရန် တိုက်တွန်းမေတ္တာရပ်ခံအပ်ပါသည်။"}
+];
+
+const $ = id => document.getElementById(id);
+const state = {
+  kind: null,          // "pdf" | "images"
+  pdfDoc: null,
+  imageFiles: [],
+  totalPages: 0,
+  fileName: "",
+  pages: [],           // {num, text, source, status, error}
+  current: 0,          // index into pages for review
+  running: false,
+  cancelled: false,
+  fatal: null
+};
+
+// ---------- settings ----------
+$("apiKey").value = localStorage.getItem("bfy_gemini_key") || "";
+$("apiKey").addEventListener("input", e =>
+  localStorage.setItem("bfy_gemini_key", e.target.value.trim()));
+const savedModel = localStorage.getItem("bfy_model");
+if (savedModel) $("modelSelect").value = savedModel;
+$("customModel").value = localStorage.getItem("bfy_custom_model") || "";
+function syncModelUI(){
+  $("customModelWrap").style.display = $("modelSelect").value === "custom" ? "" : "none";
+  localStorage.setItem("bfy_model", $("modelSelect").value);
+}
+$("modelSelect").addEventListener("change", syncModelUI); syncModelUI();
+$("customModel").addEventListener("input", e =>
+  localStorage.setItem("bfy_custom_model", e.target.value.trim()));
+function currentModel(){
+  return $("modelSelect").value === "custom"
+    ? $("customModel").value.trim() : $("modelSelect").value;
+}
+function currentKey(){ return $("apiKey").value.trim(); }
+
+// ---------- file picking ----------
+$("filePick").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", async e => {
+  const files = [...e.target.files];
+  if (!files.length) return;
+  state.pages = []; state.current = 0;
+  $("reviewCard").style.display = "none";
+  $("exportCard").style.display = "none";
+  setStatus(""); $("log").textContent = "";
+  const pdf = files.find(f => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
+  try {
+    if (pdf) {
+      if (!window.pdfjsLib) throw new Error("PDF.js မတက်လာပါ — internet စစ်ပါ");
+      setStatus("PDF ဖွင့်နေပါတယ်…");
+      const buf = await pdf.arrayBuffer();
+      state.pdfDoc = await pdfjsLib.getDocument({data: buf}).promise;
+      state.kind = "pdf"; state.imageFiles = [];
+      state.totalPages = state.pdfDoc.numPages; state.fileName = pdf.name;
+    } else {
+      state.kind = "images"; state.pdfDoc = null;
+      state.imageFiles = files.filter(f => f.type.startsWith("image/"));
+      if (!state.imageFiles.length) throw new Error("PDF သို့မဟုတ် ပုံဖိုင် ရွေးပါ");
+      state.totalPages = state.imageFiles.length;
+      state.fileName = state.imageFiles.length + " ပုံ";
+    }
+    $("fileInfo").textContent =
+      "✔ " + state.fileName + " — စာမျက်နှာ စုစုပေါင်း " + state.totalPages + " မျက်နှာ";
+    $("pageFrom").value = 1; $("pageFrom").max = state.totalPages;
+    $("pageTo").value = state.totalPages; $("pageTo").max = state.totalPages;
+    if (!$("bookTitle").value) {
+      $("bookTitle").value = state.fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+    }
+    $("convertBtn").disabled = false;
+    setStatus("အဆင်သင့်ဖြစ်ပြီ။ API key ထည့်ပြီး “ပြောင်းရန် စတင်ပါ” နှိပ်ပါ။");
+  } catch (err) {
+    $("fileInfo").innerHTML = '<span class="err">ဖိုင်ဖွင့်မရပါ — ' + esc(err.message) + "</span>";
+    $("convertBtn").disabled = true;
+  }
+});
+
+// ---------- page rendering ----------
+async function renderPdfPage(num, targetWidth){
+  const page = await state.pdfDoc.getPage(num);
+  const vp1 = page.getViewport({scale: 1});
+  const scale = targetWidth / vp1.width;
+  const vp = page.getViewport({scale});
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+  await page.render({canvasContext: canvas.getContext("2d"), viewport: vp}).promise;
+  return canvas;
+}
+async function loadImageCanvas(file, targetWidth){
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url;
+    });
+    const scale = Math.min(1, targetWidth / img.naturalWidth);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function pageCanvas(num, width){
+  return state.kind === "pdf"
+    ? renderPdfPage(num, width)
+    : loadImageCanvas(state.imageFiles[num - 1], width);
+}
+async function pageTextLayer(num){
+  if (state.kind !== "pdf") return "";
+  const page = await state.pdfDoc.getPage(num);
+  const tc = await page.getTextContent();
+  let out = "", lastY = null;
+  for (const item of tc.items) {
+    const y = item.transform ? item.transform[5] : null;
+    if (lastY !== null && y !== null && Math.abs(y - lastY) > 2) out += "\n";
+    out += item.str;
+    if (item.hasEOL) out += "\n"; else out += " ";
+    lastY = y;
+  }
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function looksLikeRealText(t){
+  if (!t || t.length < 60) return false;
+  const letters = (t.match(/[\u1000-\u109F\uA9E0-\uA9FFa-zA-Z]/g) || []).length;
+  return letters / t.length > 0.5;
+}
+
+// ---------- Gemini ----------
+function buildGeminiBody(jpegB64){
+  return {
+    contents: [{parts: [
+      {text: PROMPT},
+      {inline_data: {mime_type: "image/jpeg", data: jpegB64}}
+    ]}],
+    generationConfig: {temperature: 0}
+  };
+}
+class GeminiError extends Error {
+  constructor(msg, code, fatal){ super(msg); this.code = code; this.fatal = fatal; }
+}
+function burmeseHttpError(code, detail){
+  if (code === 400) return new GeminiError("တောင်းဆိုချက် မှားနေပါတယ် (400) — model အမည် စစ်ပါ။ " + detail, code, true);
+  if (code === 401 || code === 403) return new GeminiError("API key မှားနေပါတယ် / ခွင့်မပြုပါ (" + code + ") — key ပြန်စစ်ပါ။", code, true);
+  if (code === 404) return new GeminiError("Model မတွေ့ပါ (404) — model အမည် ပြောင်းကြည့်ပါ။", code, true);
+  if (code === 429) return new GeminiError("Quota / limit ပြည့်နေပါတယ် (429) — ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ၊ ဒါမှမဟုတ် မနက်ဖြန် ပြန်လုပ်ပါ။", code, false);
+  if (code >= 500) return new GeminiError("Google server အမှား (" + code + ") — ပြန်ကြိုးစားနေပါတယ်…", code, false);
+  return new GeminiError("Gemini အမှား (" + code + ") " + detail, code, false);
+}
+async function geminiOcr(jpegB64){
+  const model = currentModel();
+  let res;
+  try {
+    res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(model) + ":generateContent",
+      {method: "POST",
+       headers: {"Content-Type": "application/json", "x-goog-api-key": currentKey()},
+       body: JSON.stringify(buildGeminiBody(jpegB64))});
+  } catch (e) {
+    throw new GeminiError("Internet ဆက်သွယ်မရပါ — connection စစ်ပါ။", 0, false);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = (data.error && data.error.message) || "";
+    throw burmeseHttpError(res.status, detail);
+  }
+  const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+  const text = parts.map(p => p.text || "").join("").trim();
+  if (!text) throw new GeminiError("Gemini က စာသား ပြန်မပေးပါ — ဒီမျက်နှာ ပြန် scan ကြည့်ပါ။", 0, false);
+  return text;
+}
+async function geminiOcrRetry(jpegB64){
+  const waits = [3000, 8000, 20000];
+  let lastErr;
+  for (let attempt = 0; attempt <= waits.length; attempt++) {
+    if (state.cancelled) throw new GeminiError("ရပ်လိုက်ပါပြီ", 0, true);
+    try { return await geminiOcr(jpegB64); }
+    catch (e) {
+      lastErr = e;
+      if (e.fatal || attempt === waits.length) throw e;
+      log("⏳ " + e.message + " (" + (waits[attempt]/1000) + " စက္ကန့် စောင့်မယ်)");
+      await sleep(waits[attempt]);
+    }
+  }
+  throw lastErr;
+}
+$("testKeyBtn").addEventListener("click", async () => {
+  const out = $("testKeyResult");
+  if (!currentKey()) { out.innerHTML = '<span class="err">API key အရင် ထည့်ပါ</span>'; return; }
+  if (!currentModel()) { out.innerHTML = '<span class="err">Model အမည် ထည့်ပါ</span>'; return; }
+  out.textContent = "စမ်းနေပါတယ်…";
+  try {
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(currentModel()),
+      {headers: {"x-goog-api-key": currentKey()}});
+    if (res.ok) out.innerHTML = '<span class="ok">✔ key အလုပ်လုပ်ပါတယ်</span>';
+    else {
+      const d = await res.json().catch(() => ({}));
+      out.innerHTML = '<span class="err">✘ ' +
+        esc(burmeseHttpError(res.status, (d.error && d.error.message) || "").message) + "</span>";
+    }
+  } catch (e) {
+    out.innerHTML = '<span class="err">✘ Internet ဆက်သွယ်မရပါ</span>';
+  }
+});
+
+// ---------- convert ----------
+function setStatus(t){ $("statusText").textContent = t; }
+function log(t){
+  const el = $("log"); el.textContent += t + "\n"; el.scrollTop = el.scrollHeight;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function processPage(p){
+  p.status = "working"; updatePageSelect(); if (isCurrent(p)) showBadge(p);
+  try {
+    if ($("useTextLayer").checked && state.kind === "pdf") {
+      const t = await pageTextLayer(p.num);
+      if (looksLikeRealText(t)) {
+        p.text = t; p.source = "text"; p.status = "done"; p.error = "";
+        log("✔ စာမျက်နှာ " + p.num + " — text layer က တိုက်ရိုက်ယူပြီး");
+        return;
+      }
+    }
+    const canvas = await pageCanvas(p.num, 2200);
+    const b64 = canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+    p.text = await geminiOcrRetry(b64);
+    p.source = "gemini"; p.status = "done"; p.error = "";
+    log("✔ စာမျက်နှာ " + p.num + " — Gemini scan ပြီးပြီ");
+  } catch (e) {
+    p.status = "error"; p.error = e.message;
+    log("✘ စာမျက်နှာ " + p.num + " — " + e.message);
+    if (e.fatal && !state.fatal) state.fatal = e;
+  } finally {
+    updatePageSelect(); if (isCurrent(p)) { showBadge(p); $("pageText").value = p.text || ""; }
+  }
+}
+
+$("convertBtn").addEventListener("click", async () => {
+  if (state.running) return;
+  let from = Math.max(1, parseInt($("pageFrom").value) || 1);
+  let to = Math.min(state.totalPages, parseInt($("pageTo").value) || state.totalPages);
+  if (to < from) [from, to] = [to, from];
+  if (!currentKey()) {
+    setStatus("⚠️ Gemini API key အရင် ထည့်ပါ (အဆင့် ၂)။ Free key ကို aistudio.google.com မှာ ရယူနိုင်ပါတယ်။");
+    $("apiKey").focus(); return;
+  }
+  if (!currentModel()) { setStatus("⚠️ Model အမည် ထည့်ပါ"); return; }
+
+  state.pages = [];
+  for (let n = from; n <= to; n++)
+    state.pages.push({num: n, text: "", source: "", status: "pending", error: ""});
+  state.current = 0; state.cancelled = false; state.fatal = null; state.running = true;
+  $("convertBtn").disabled = true; $("cancelBtn").style.display = "";
+  $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
+  $("log").textContent = "";
+  $("reviewCard").style.display = "block";
+  $("exportCard").style.display = "none";
+  updatePageSelect(); showPage(0);
+  $("reviewCard").scrollIntoView({behavior: "smooth"});
+
+  let done = 0;
+  const queue = [...state.pages];
+  async function worker(){
+    while (queue.length && !state.cancelled && !state.fatal) {
+      const p = queue.shift();
+      await processPage(p);
+      done++;
+      $("progressBar").style.width = Math.round(done / state.pages.length * 100) + "%";
+      setStatus("ပြီးစီးမှု " + done + " / " + state.pages.length + " မျက်နှာ");
+    }
+  }
+  await Promise.all([worker(), worker()]);
+  state.running = false;
+  $("convertBtn").disabled = false; $("cancelBtn").style.display = "none";
+  const okCount = state.pages.filter(p => p.status === "done").length;
+  const errCount = state.pages.filter(p => p.status === "error").length;
+  if (state.fatal) setStatus("⛔ ရပ်သွားပါတယ် — " + state.fatal.message);
+  else if (state.cancelled) setStatus("ရပ်လိုက်ပါပြီ။ ပြီးထားတဲ့ " + okCount + " မျက်နှာကို ဆက်သုံးလို့ရတယ်။");
+  else setStatus("🎉 ပြီးပါပြီ — အောင်မြင် " + okCount + " မျက်နှာ" +
+    (errCount ? "၊ အမှား " + errCount + " မျက်နှာ (မျက်နှာရွေးပြီး ပြန် scan လို့ရတယ်)" : ""));
+  if (okCount) $("exportCard").style.display = "block";
+  updatePageSelect(); showPage(state.current);
+});
+$("cancelBtn").addEventListener("click", () => {
+  state.cancelled = true; setStatus("ရပ်နေပါတယ်…");
+});
+
+// ---------- review ----------
+function isCurrent(p){ return state.pages[state.current] === p; }
+function badgeInfo(p){
+  if (p.status === "done" && p.source === "gemini") return ["badge gemini", "Gemini AI"];
+  if (p.status === "done") return ["badge text", "Text layer"];
+  if (p.status === "error") return ["badge error", "အမှား"];
+  if (p.status === "working") return ["badge pending", "လုပ်နေဆဲ…"];
+  return ["badge pending", "စောင့်နေဆဲ"];
+}
+function showBadge(p){
+  const [cls, txt] = badgeInfo(p);
+  $("pageBadge").className = cls; $("pageBadge").textContent = txt;
+  $("retryPage").style.display = p.status === "error" ? "" : "none";
+}
+function updatePageSelect(){
+  const sel = $("pageSelect");
+  sel.innerHTML = state.pages.map((p, i) => {
+    const mark = p.status === "done" ? "✔" : p.status === "error" ? "✘" :
+                 p.status === "working" ? "⏳" : "•";
+    return '<option value="' + i + '"' + (i === state.current ? " selected" : "") +
+      ">စာမျက်နှာ " + p.num + " " + mark + "</option>";
+  }).join("");
+}
+async function showPage(i){
+  if (!state.pages.length) return;
+  state.current = Math.max(0, Math.min(i, state.pages.length - 1));
+  const p = state.pages[state.current];
+  updatePageSelect(); showBadge(p);
+  $("pageText").value = p.text || "";
+  $("prevPage").disabled = state.current === 0;
+  $("nextPage").disabled = state.current === state.pages.length - 1;
+  try {
+    const canvas = await pageCanvas(p.num, 1000);
+    if (isCurrent(p)) $("pageImg").src = canvas.toDataURL("image/jpeg", 0.8);
+  } catch (e) { /* preview only */ }
+}
+$("pageSelect").addEventListener("change", e => showPage(parseInt(e.target.value)));
+$("prevPage").addEventListener("click", () => showPage(state.current - 1));
+$("nextPage").addEventListener("click", () => showPage(state.current + 1));
+$("pageText").addEventListener("input", e => {
+  const p = state.pages[state.current];
+  if (p) { p.text = e.target.value; if (p.status === "error" && p.text.trim()) p.status = "done"; }
+});
+$("retryPage").addEventListener("click", async () => {
+  const p = state.pages[state.current];
+  if (!p || state.running) return;
+  state.cancelled = false; state.fatal = null;
+  await processPage(p);
+  showPage(state.current);
+  if (state.pages.some(x => x.status === "done")) $("exportCard").style.display = "block";
+});
+
+// ---------- export helpers ----------
+function esc(s){
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function bookTitle(){ return $("bookTitle").value.trim() || "စာအုပ်"; }
+function bookAuthor(){ return $("bookAuthor").value.trim(); }
+function safeName(s){
+  return (s || "book").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 80) || "book";
+}
+function paragraphsOf(text){
+  return String(text || "").split(/\n\s*\n/)
+    .map(b => b.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean);
+}
+function isHeading(line){
+  const t = line.trim();
+  if (!t || t.length > 80) return false;
+  return /^အခန်း\s*[၀-၉0-9]/.test(t) || /^အပိုင်း\s*[၀-၉0-9]/.test(t) ||
+         /^chapter\s+\d+/i.test(t) || /^အခန်းခေါင်းစဉ်/.test(t);
+}
+/* Group pages into sections at chapter headings; fall back to 10-page chunks. */
+function buildSections(){
+  const sections = [];
+  let cur = null, pagesInCur = 0;
+  for (const p of state.pages) {
+    if (p.status !== "done" || !p.text.trim()) continue;
+    const paras = paragraphsOf(p.text);
+    for (const para of paras) {
+      if (isHeading(para)) {
+        cur = {title: para, blocks: []}; sections.push(cur); pagesInCur = 0;
+      } else {
+        if (!cur) { cur = {title: "", blocks: []}; sections.push(cur); }
+        cur.blocks.push(para);
+      }
+    }
+    pagesInCur++;
+    if (cur && !cur.title && pagesInCur >= 10) cur = null;
+  }
+  let n = 0;
+  for (const s of sections) if (!s.title) s.title = "အပိုင်း " + (++n);
+  return sections.filter(s => s.blocks.length || s.title);
+}
+function downloadBlob(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function b64ToBytes(b64){
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+// ---------- EPUB ----------
+const EPUB_CSS = [
+  'body{font-family:"Noto Serif Myanmar","Myanmar Text","Padauk",serif;',
+  'line-height:1.9;margin:5%;color:#2b2118;background:#ffffff}',
+  'h1{font-size:1.55em;font-weight:bold;text-align:center;color:#F01423;line-height:1.6}',
+  'h2{font-size:1.2em;font-weight:bold;text-align:center;color:#5a2d0c;',
+  'border-bottom:1px solid #e5d9c8;padding-bottom:.3em;line-height:1.6}',
+  '.subtitle{text-align:center;color:#6e5d4f;border-bottom:2px solid #F01423;padding-bottom:.5em}',
+  'p.body-p{text-align:justify;text-indent:1.5em;margin:0 0 .9em 0}',
+  '.apology{border:3px solid #F01423;padding:1em 1.2em;margin:1em .5em;text-align:center;color:#F01423}',
+  '.apology img{width:28%;max-width:180px}',
+  '.ap-title{font-size:1.2em;font-weight:bold;line-height:1.8}',
+  '.apology p{text-align:justify;line-height:1.9}',
+  '.apology p.ap-title{text-align:center}',
+  '.ap-bold{font-size:1.15em;font-weight:bold}',
+  '@keyframes logo-bounce{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-12px) rotate(2deg)}}',
+  '.logo-anim{animation:logo-bounce 1.6s ease-in-out infinite}'
+].join("\n");
+function xhtmlPage(title, bodyHtml){
+  return '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n' +
+    '<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="my" lang="my"><head>' +
+    "<title>" + esc(title) + '</title>' +
+    '<link rel="stylesheet" type="text/css" href="style.css"/></head><body>' +
+    bodyHtml + "</body></html>";
+}
+async function buildEpub(){
+  const title = bookTitle(), author = bookAuthor();
+  const sections = buildSections();
+  if (!sections.length) throw new Error("ထုတ်ရန် စာသား မရှိပါ");
+  const includeApology = $("apologyToggle").checked;
+  const zip = new JSZip();
+  zip.file("mimetype", "application/epub+zip", {compression: "STORE"});
+  zip.file("META-INF/container.xml",
+    '<?xml version="1.0" encoding="UTF-8"?>\n<container version="1.0" ' +
+    'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>' +
+    '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>' +
+    "</rootfiles></container>");
+  zip.file("OEBPS/style.css", EPUB_CSS);
+  if (includeApology) zip.file("OEBPS/books-for-you-logo.png", b64ToBytes(LOGO_B64));
+
+  const items = [], spine = [], navLis = [];
+  function addItem(id, href, mediaType, props){
+    items.push('<item id="' + id + '" href="' + href + '" media-type="' + mediaType + '"' +
+      (props ? ' properties="' + props + '"' : "") + "/>");
+  }
+  addItem("css", "style.css", "text/css");
+  if (includeApology) {
+    addItem("logo", "books-for-you-logo.png", "image/png");
+    const body = '<div class="apology"><img class="logo-anim" src="books-for-you-logo.png" alt="Books for you"/>' +
+      APOLOGY_PARAS.map(p => '<p class="' + (p.cls || "") + '">' + esc(p.text) + "</p>").join("") + "</div>";
+    zip.file("OEBPS/apology.xhtml", xhtmlPage("တောင်းပန်လွှာ", body));
+    addItem("apology", "apology.xhtml", "application/xhtml+xml");
+    spine.push('<itemref idref="apology"/>');
+    navLis.push('<li><a href="apology.xhtml">တောင်းပန်လွှာ</a></li>');
+  }
+  zip.file("OEBPS/title.xhtml", xhtmlPage(title,
+    "<h1>" + esc(title) + "</h1>" +
+    (author ? '<p class="subtitle">' + esc(author) + "</p>" : "") +
+    '<p class="subtitle">EPUB created by Books for you</p>'));
+  addItem("titlepage", "title.xhtml", "application/xhtml+xml");
+  spine.push('<itemref idref="titlepage"/>');
+  navLis.push('<li><a href="title.xhtml">' + esc(title) + "</a></li>");
+
+  sections.forEach((s, i) => {
+    const id = "sec" + (i + 1), href = id + ".xhtml";
+    const body = "<h2>" + esc(s.title) + "</h2>" +
+      s.blocks.map(b => '<p class="body-p">' + esc(b) + "</p>").join("\n");
+    zip.file("OEBPS/" + href, xhtmlPage(s.title, body));
+    addItem(id, href, "application/xhtml+xml");
+    spine.push('<itemref idref="' + id + '"/>');
+    navLis.push('<li><a href="' + href + '">' + esc(s.title) + "</a></li>");
+  });
+
+  zip.file("OEBPS/nav.xhtml",
+    '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n' +
+    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" ' +
+    'xml:lang="my" lang="my"><head><title>မာတိကာ</title>' +
+    '<link rel="stylesheet" type="text/css" href="style.css"/></head><body>' +
+    '<nav epub:type="toc"><h1>မာတိကာ</h1><ol>' + navLis.join("") + "</ol></nav></body></html>");
+  addItem("nav", "nav.xhtml", "application/xhtml+xml", "nav");
+
+  const uid = "urn:uuid:" + (crypto.randomUUID ? crypto.randomUUID() :
+    "bfy-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+  zip.file("OEBPS/content.opf",
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="my">' +
+    '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+    '<dc:identifier id="bookid">' + uid + "</dc:identifier>" +
+    "<dc:title>" + esc(title) + "</dc:title>" +
+    (author ? "<dc:creator>" + esc(author) + "</dc:creator>" : "") +
+    "<dc:language>my</dc:language>" +
+    '<meta property="dcterms:modified">' + new Date().toISOString().replace(/\.\d+Z$/, "Z") + "</meta>" +
+    "</metadata><manifest>" + items.join("") + "</manifest>" +
+    "<spine>" + spine.join("") + "</spine></package>");
+  return zip.generateAsync({type: "blob", mimeType: "application/epub+zip",
+    compression: "DEFLATE", compressionOptions: {level: 6}});
+}
+
+// ---------- DOCX ----------
+function docxPara(text, style){
+  const pPr = '<w:pPr>' + (style ? '<w:pStyle w:val="' + style + '"/>' : "") +
+    (style ? "" : '<w:jc w:val="both"/><w:ind w:firstLine="720"/>') + "</w:pPr>";
+  const rPr = '<w:rPr><w:rFonts w:ascii="Myanmar Text" w:hAnsi="Myanmar Text" ' +
+    'w:cs="Myanmar Text"/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr>';
+  return "<w:p>" + pPr + "<w:r>" + rPr +
+    '<w:t xml:space="preserve">' + esc(text) + "</w:t></w:r></w:p>";
+}
+async function buildDocx(){
+  const title = bookTitle(), author = bookAuthor();
+  const sections = buildSections();
+  if (!sections.length) throw new Error("ထုတ်ရန် စာသား မရှိပါ");
+  const body = [docxPara(title, "Title")];
+  if (author) body.push(docxPara(author, "Subtitle"));
+  for (const s of sections) {
+    body.push(docxPara(s.title, "Heading2"));
+    for (const b of s.blocks) body.push(docxPara(b, ""));
+  }
+  const documentXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    "<w:body>" + body.join("") +
+    '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+    '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>' +
+    "</w:body></w:document>";
+  const stylesXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:docDefaults><w:rPrDefault><w:rPr>' +
+    '<w:rFonts w:ascii="Myanmar Text" w:hAnsi="Myanmar Text" w:cs="Myanmar Text"/>' +
+    '<w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:rPrDefault>' +
+    '<w:pPrDefault><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/>' +
+    '<w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="44"/><w:szCs w:val="44"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/>' +
+    '<w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:sz w:val="30"/><w:szCs w:val="30"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/>' +
+    '<w:pPr><w:keepNext/><w:jc w:val="center"/><w:spacing w:before="360" w:after="180"/></w:pPr>' +
+    '<w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style></w:styles>';
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+    '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
+    "</Types>");
+  zip.file("_rels/.rels",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
+    "</Relationships>");
+  zip.file("word/_rels/document.xml.rels",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    "</Relationships>");
+  zip.file("word/document.xml", documentXml);
+  zip.file("word/styles.xml", stylesXml);
+  zip.file("docProps/core.xml",
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
+    'xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+    "<dc:title>" + esc(title) + "</dc:title>" +
+    (author ? "<dc:creator>" + esc(author) + "</dc:creator>" : "") +
+    "</cp:coreProperties>");
+  return zip.generateAsync({type: "blob",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    compression: "DEFLATE", compressionOptions: {level: 6}});
+}
+
+async function doExport(kind){
+  const out = $("exportStatus");
+  try {
+    out.textContent = "ထုတ်နေပါတယ်…";
+    const base = safeName(bookTitle()) + (bookAuthor() ? "-" + safeName(bookAuthor()) : "");
+    if (kind === "epub" || kind === "both") {
+      downloadBlob(await buildEpub(), base + ".epub");
+      out.innerHTML = '<span class="ok">✔ EPUB download စပါပြီ</span>';
+    }
+    if (kind === "both") await sleep(800);
+    if (kind === "docx" || kind === "both") {
+      downloadBlob(await buildDocx(), base + ".docx");
+      out.innerHTML = '<span class="ok">✔ ' +
+        (kind === "both" ? "EPUB + DOCX" : "DOCX") + " download စပါပြီ</span>";
+    }
+  } catch (e) {
+    out.innerHTML = '<span class="err">✘ ' + esc(e.message) + "</span>";
+  }
+}
+$("exportEpub").addEventListener("click", () => doExport("epub"));
+$("exportDocx").addEventListener("click", () => doExport("docx"));
+$("exportBoth").addEventListener("click", () => doExport("both"));
+</script>
+</body>
+</html>
