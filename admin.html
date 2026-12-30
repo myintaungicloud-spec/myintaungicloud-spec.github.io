@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Books for you — စာအုပ်အသစ် ထည့်ရန်</title>
+<link rel="icon" href="logo.svg">
+<meta name="theme-color" content="#f59a00">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,"Noto Sans Myanmar",sans-serif;background:#fff8ee;color:#26221c;padding-bottom:40px}
+  header{background:linear-gradient(135deg,#f59a00,#f2762e);color:#fff;padding:14px 16px 18px;border-radius:0 0 22px 22px}
+  .brand{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto}
+  .brand img{width:54px;height:54px;border-radius:50%;background:#fff8ee;object-fit:cover;border:2px solid #fff}
+  .brand h1{margin:0;font-size:22px}.brand p{margin:3px 0 0;font-size:14px;opacity:.95}
+  .wrap{max-width:760px;margin:0 auto;padding:18px 16px 0}
+  .card{background:#fff;border-radius:16px;padding:18px;box-shadow:0 2px 8px rgba(120,70,0,.10)}
+  label{display:block;font-weight:700;font-size:15px;margin:16px 0 6px}
+  label:first-child{margin-top:0}
+  input,select,textarea{width:100%;border:1.5px solid #f0c98a;border-radius:12px;padding:12px;font-size:16px;font-family:inherit;background:#fff;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:#f59a00}
+  .hint{color:#8a7a63;font-size:13px;margin-top:4px;line-height:1.6}
+  .req{color:#d96c00}
+  button{font-family:inherit;cursor:pointer}
+  .gen{width:100%;margin-top:22px;background:#f59a00;color:#fff;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:800}
+  .copy{width:100%;margin-top:11px;background:#fff;color:#d96c00;border:2px solid #f59a00;border-radius:14px;padding:14px;font-size:17px;font-weight:700}
+  pre{background:#26221c;color:#ffe9c4;border-radius:14px;padding:16px;overflow-x:auto;font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .steps{background:#fff;border-radius:16px;padding:18px;margin-top:16px;box-shadow:0 2px 8px rgba(120,70,0,.10);line-height:1.9;font-size:15px}
+  .steps h2{margin:0 0 8px;font-size:18px}
+  .steps ol{margin:0;padding-left:22px}
+  code{background:#fff3df;border-radius:6px;padding:1px 6px;font-size:14px}
+  #toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%) translateY(20px);background:#26221c;color:#fff;border-radius:999px;padding:11px 20px;font-size:15px;opacity:0;pointer-events:none;transition:.25s;z-index:40}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  a.back{color:#d96c00;font-weight:700;text-decoration:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <img src="logo.svg" alt="Books for you">
+    <div><h1>စာအုပ်အသစ် ထည့်ရန်</h1><p>Books for you — Admin</p></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <p><a class="back" href="index.html">‹ Website သို့ ပြန်သွားရန်</a></p>
+  <div class="card">
+    <label>စာအုပ်အမည် <span class="req">*</span></label>
+    <input id="f_title" placeholder="ဥပမာ — သုခမြို့တော်">
+    <label>စာရေးသူ <span class="req">*</span></label>
+    <input id="f_author" placeholder="ဥပမာ — မြသန်းတင့်">
+    <label>အမျိုးအစား (Category)</label>
+    <input id="f_category" placeholder="ဥပမာ — ဘာသာပြန် / ဝတ္ထု / သမိုင်း / သုတ / ကလေး" value="ဝတ္ထု">
+    <label>ခွဲခြားမှု (Type)</label>
+    <select id="f_type">
+      <option>စာအုပ်</option><option>သတင်းစာ</option><option>ဂျာနယ်</option><option>မဂ္ဂဇင်း</option>
+    </select>
+    <label>Format</label>
+    <select id="f_format"><option>EPUB</option><option>PDF</option></select>
+    <label>မျက်နှာဖုံးပုံ Link (cover_url)</label>
+    <input id="f_cover" placeholder="covers/my-book.jpg သို့မဟုတ် https://…">
+    <div class="hint">Repo ထဲက <code>covers/</code> folder မှာ ပုံတင်ထားရင် <code>covers/ပုံနာမည်.jpg</code> လို့ ရေးပါ။ အလွတ်ထားရင် အရောင်မျက်နှာဖုံး အလိုအလျောက် ပြပါမယ်။</div>
+    <label>ဖိုင် Download Link (download_url)</label>
+    <input id="f_download" placeholder="https://… (EPUB/PDF တိုက်ရိုက် link)">
+    <div class="hint">အလွတ်ထားရင် အောက်က Telegram link ကို သုံးပါမယ်။</div>
+    <label>Telegram Link (telegram_url)</label>
+    <input id="f_telegram" value="https://t.me/Booksforyou_epub_bot">
+    <label>အကျဉ်းချုပ် (description)</label>
+    <textarea id="f_desc" rows="4" placeholder="စာအုပ်အကြောင်း အကျဉ်းချုပ် (မထည့်လည်း ရပါတယ်)"></textarea>
+    <button class="gen" id="genBtn">catalog.json Entry ထုတ်ရန်</button>
+    <div id="outWrap" style="display:none">
+      <label>ရလာတဲ့ Entry (copy လုပ်ပြီး catalog.json ထဲ ထည့်ပါ)</label>
+      <pre id="out"></pre>
+      <button class="copy" id="copyBtn">Copy လုပ်ရန်</button>
+    </div>
+  </div>
+
+  <div class="steps">
+    <h2>စာအုပ်ထည့်နည်း အဆင့်ဆင့်</h2>
+    <ol>
+      <li>အပေါ်က form ကို ဖြည့်ပြီး <b>Entry ထုတ်ရန်</b> နှိပ်ပါ။</li>
+      <li><b>Copy</b> လုပ်ပြီး repo ထဲက <code>catalog.json</code> ဖိုင်ရဲ့ <code>"books": [ … ]</code> စာရင်းထဲမှာ ကော်မာ (,) ခံပြီး ကပ်ထည့်ပါ။</li>
+      <li>မျက်နှာဖုံးပုံ ရှိရင် repo ရဲ့ <code>covers/</code> folder ထဲ တင်ပါ။</li>
+      <li>GitHub မှာ <b>Commit / Push</b> လုပ်လိုက်ရင် website မှာ စာအုပ်အသစ် တန်းပေါ်လာပါမယ်။</li>
+    </ol>
+    <p>စာအုပ်အများကြီး (ရာချီ၊ ထောင်ချီ) တစ်ခါတည်း ထည့်ချင်ရင် <code>tools/books_template.csv</code> ကို ဖြည့်ပြီး <code>tools/add_books.py</code> နဲ့ ပြောင်းပါ — အသေးစိတ်ကို README မှာ ကြည့်ပါ။</p>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+function $(id){return document.getElementById(id);}
+function toast(msg){
+  var t=$("toast"); t.textContent=msg; t.className="show";
+  setTimeout(function(){t.className="";},2600);
+}
+function makeId(title){
+  var slug=String(title||"").toLowerCase()
+    .replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+  var now=new Date();
+  function p(n){return (n<10?"0":"")+n;}
+  var stamp=now.getFullYear()+p(now.getMonth()+1)+p(now.getDate())
+    +"-"+p(now.getHours())+p(now.getMinutes())+p(now.getSeconds());
+  if(slug) return slug+"-"+stamp;
+  return "book-"+stamp;
+}
+function today(){
+  var now=new Date();
+  function p(n){return (n<10?"0":"")+n;}
+  return now.getFullYear()+"-"+p(now.getMonth()+1)+"-"+p(now.getDate());
+}
+$("genBtn").addEventListener("click",function(){
+  var title=$("f_title").value.trim();
+  var author=$("f_author").value.trim();
+  if(!title || !author){ toast("စာအုပ်အမည်နဲ့ စာရေးသူ ဖြည့်ပါ"); return; }
+  var entry={
+    id: makeId(title),
+    title: title,
+    author: author,
+    category: $("f_category").value.trim() || "ဝတ္ထု",
+    type: $("f_type").value,
+    format: $("f_format").value,
+    cover_url: $("f_cover").value.trim(),
+    download_url: $("f_download").value.trim(),
+    telegram_url: $("f_telegram").value.trim() || "https://t.me/Booksforyou_epub_bot",
+    description: $("f_desc").value.trim(),
+    downloads: 0,
+    added_at: today()
+  };
+  $("out").textContent=JSON.stringify(entry,null,2);
+  $("outWrap").style.display="";
+  $("outWrap").scrollIntoView({behavior:"smooth"});
+});
+$("copyBtn").addEventListener("click",function(){
+  var text=$("out").textContent;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(
+      function(){toast("Copy လုပ်ပြီးပြီ");},
+      function(){toast("Copy မရပါ — စာသားကို ကိုယ်တိုင် ရွေးပြီး copy လုပ်ပါ");});
+  }else{
+    toast("စာသားကို ကိုယ်တိုင် ရွေးပြီး copy လုပ်ပါ");
+  }
+});
+</script>
+</body>
+</html>

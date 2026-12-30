@@ -1,0 +1,62 @@
+{
+  "version": 2,
+  "updated_at": "2026-12-30",
+  "books": [
+    {
+      "added_at": "2026-12-29",
+      "author": "မြသန်းတင့်",
+      "category": "ဘာသာပြန်",
+      "cover_url": "",
+      "description": "",
+      "download_url": "",
+      "downloads": 0,
+      "format": "EPUB",
+      "id": "thukha-myo-taw",
+      "telegram_url": "https://t.me/Booksforyou_epub_bot",
+      "title": "သုခမြို့တော်",
+      "type": "စာအုပ်"
+    },
+    {
+      "added_at": "2026-12-29",
+      "author": "မြသန်းတင့်",
+      "category": "ဘာသာပြန်",
+      "cover_url": "",
+      "description": "",
+      "download_url": "",
+      "downloads": 0,
+      "format": "EPUB",
+      "id": "shwe-pyi-taw-myaw-taing-way",
+      "telegram_url": "https://t.me/Booksforyou_epub_bot",
+      "title": "ရွှေပြည်တော် မျှော်တိုင်းဝေး",
+      "type": "စာအုပ်"
+    },
+    {
+      "added_at": "2026-12-29",
+      "author": "မြသန်းတင့်",
+      "category": "ဘာသာပြန်",
+      "cover_url": "",
+      "description": "",
+      "download_url": "",
+      "downloads": 0,
+      "format": "EPUB",
+      "id": "paris-kya-sone-khan",
+      "telegram_url": "https://t.me/Booksforyou_epub_bot",
+      "title": "ပါရီကျဆုံးခန်း",
+      "type": "စာအုပ်"
+    },
+    {
+      "added_at": "2026-12-30",
+      "author": "နိုင်ဝင်းဆွေ",
+      "category": "ဝတ္ထု",
+      "cover_url": "",
+      "description": "",
+      "download_url": "",
+      "downloads": 0,
+      "format": "EPUB",
+      "id": "ma-thein-shin-hsi-po-pay-par",
+      "telegram_url": "https://t.me/Booksforyou_epub_bot",
+      "title": "မသိန်းရှင်ဆီပို့ပေးပါ",
+      "type": "စာအုပ်"
+    }
+  ]
+}
