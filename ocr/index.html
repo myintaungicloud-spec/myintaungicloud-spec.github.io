@@ -22,6 +22,12 @@
     --ok:#1a7f37; --err:#c0392b; --heading:#5a2d0c; --input:#fffdf8;
     --note:#fff3d6; --note-border:#f5d78a; --pick:#fffaf0; --track:#f3e5cd;
     --preview-bg:#fffdf8; --warn-bg:#fdecea;
+    --status-done-bg:#e6f4ea; --status-done:#137333;
+    --status-corrected-bg:#ede9fe; --status-corrected:#6d28d9;
+    --status-text-bg:#e8f0fe; --status-text:#1a56db;
+    --status-pending-bg:#f3e5cd; --status-pending:#6e5d4f;
+    --status-working-bg:#fff3d6; --status-working:#b45309;
+    --status-error-bg:#fdecea; --status-error:#b3261e;
   }
   html[data-theme="dark"]{
     --cream:#171310; --ink:#f3e9dc; --muted:#c9b8a6; --card:#241c16;
@@ -29,6 +35,12 @@
     --note:#33270f; --note-border:#6b5410; --pick:#241c16; --track:#3a2c1e;
     --preview-bg:#1d1712; --warn-bg:#3d1a16; --orange-dark:#ffb84d;
     --ok:#4ade80; --err:#f87171;
+    --status-done-bg:#123524; --status-done:#86efac;
+    --status-corrected-bg:#2e1065; --status-corrected:#c4b5fd;
+    --status-text-bg:#172554; --status-text:#93c5fd;
+    --status-pending-bg:#3a2c1e; --status-pending:#d6c3ae;
+    --status-working-bg:#3a2a0a; --status-working:#fbbf24;
+    --status-error-bg:#3d1a16; --status-error:#fca5a5;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--cream);color:var(--ink);
@@ -137,6 +149,68 @@
   #exportBar .btn{flex:1;min-width:150px;padding:15px 10px;font-size:1.08rem}
   #exportSummary{font-weight:700;color:var(--heading);font-size:.92rem}
   @media(max-width:560px){#exportSummary{width:100%;text-align:center}}
+  /* page-status overview */
+  #pageStatusCard{display:none}
+  .status-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));
+    gap:10px;margin:12px 0}
+  .status-stat{background:var(--input);border:1px solid var(--border);
+    border-radius:14px;padding:10px 8px;text-align:center}
+  .status-stat b{display:block;font-size:1.45rem;line-height:1.25;color:var(--heading)}
+  .status-stat span{font-size:.9rem;font-weight:700;color:var(--muted)}
+  .status-progress{display:flex;align-items:center;gap:12px;margin:12px 0}
+  .status-progress-track{flex:1;background:var(--track);border-radius:99px;
+    height:28px;overflow:hidden}
+  #pageStatusProgressBar{background:linear-gradient(90deg,#22c55e,#16a34a);
+    height:100%;width:0%;transition:width .3s;border-radius:99px}
+  #pageStatusProgressText{font-size:1.15rem;font-weight:800;color:var(--heading);
+    min-width:58px;text-align:right}
+  .status-filters,.status-legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .status-filters{margin:12px 0 8px}
+  .status-filter{background:var(--card);color:var(--heading);
+    border:2px solid var(--border);border-radius:99px;padding:9px 15px;
+    font:inherit;font-weight:800;cursor:pointer;min-height:46px}
+  .status-filter.active{background:var(--orange);border-color:var(--orange);color:#fff}
+  .status-legend{font-size:.88rem;color:var(--muted);margin:8px 0 12px}
+  .legend-chip{display:inline-flex;gap:5px;align-items:center;border:1px solid var(--border);
+    border-radius:99px;padding:3px 10px;background:var(--input);font-weight:700}
+  #continuePendingBtn{margin:4px 0 12px}
+  #pageStatusGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));
+    gap:8px;max-height:440px;overflow:auto;padding:4px 2px 8px;
+    scrollbar-gutter:stable}
+  .page-tile{appearance:none;border:2px solid var(--border);border-radius:13px;
+    min-height:62px;padding:6px 3px;font:inherit;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:0;line-height:1.25;background:var(--input);color:var(--ink)}
+  .page-tile .tile-icon{font-size:1rem;line-height:1.2}
+  .page-tile .tile-num{font-size:1.05rem;font-weight:900;line-height:1.2}
+  .page-tile .tile-label{font-size:.68rem;font-weight:800;line-height:1.25;
+    max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .page-tile.done{background:var(--status-done-bg);color:var(--status-done);
+    border-color:var(--status-done)}
+  .page-tile.corrected{background:var(--status-corrected-bg);
+    color:var(--status-corrected);border-color:var(--status-corrected)}
+  .page-tile.text{background:var(--status-text-bg);color:var(--status-text);
+    border-color:var(--status-text)}
+  .page-tile.pending{background:var(--status-pending-bg);
+    color:var(--status-pending);border-color:var(--border)}
+  .page-tile.working{background:var(--status-working-bg);
+    color:var(--status-working);border-color:var(--orange);
+    animation:pageTilePulse 1s ease-in-out infinite alternate}
+  .page-tile.error,.page-tile.zawgyi{background:var(--status-error-bg);
+    color:var(--status-error);border-color:var(--status-error)}
+  .page-tile.zawgyi{background-image:repeating-linear-gradient(45deg,
+    transparent 0 8px,rgba(179,38,30,.10) 8px 16px)}
+  .page-tile.current{outline:3px solid var(--orange);outline-offset:2px}
+  .page-tile:focus-visible,.status-filter:focus-visible{
+    outline:3px solid var(--orange);outline-offset:2px}
+  @keyframes pageTilePulse{from{transform:scale(1);box-shadow:0 0 0 0 rgba(245,154,0,.15)}
+    to{transform:scale(1.045);box-shadow:0 0 0 5px rgba(245,154,0,.28)}}
+  @media(prefers-reduced-motion:reduce){.page-tile.working{animation:none}}
+  @media(max-width:560px){
+    #pageStatusGrid{grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:7px}
+    .page-tile{min-height:58px}
+    .status-summary{grid-template-columns:repeat(3,1fr)}
+  }
 </style>
 </head>
 <body>
@@ -272,6 +346,39 @@
     <details><summary>အသေးစိတ် မှတ်တမ်း (log)</summary><div id="log"></div></details>
   </section>
 
+  <section class="card" id="pageStatusCard" aria-labelledby="pageStatusTitle">
+    <h2 id="pageStatusTitle">📋 စာမျက်နှာ အခြေအနေ</h2>
+    <p class="hint" style="margin-top:0">Scan ပြီးတဲ့ မျက်နှာနဲ့ မပြီးသေးတဲ့ မျက်နှာတွေကို
+      တစ်ချက်ကြည့်ရုံနဲ့ မြင်ရတယ်။ မျက်နှာနံပါတ်ကို <b>နှိပ်ရင်</b> အဲဒီမျက်နှာကို
+      ပြင်တဲ့နေရာဆီ တန်းသွားမယ်။</p>
+    <div class="status-summary" id="pageStatusSummary"></div>
+    <div class="status-progress" aria-label="Scan ပြီးစီးမှု">
+      <div class="status-progress-track">
+        <div id="pageStatusProgressBar"></div>
+      </div>
+      <div id="pageStatusProgressText">0%</div>
+    </div>
+    <div class="status-filters" role="group" aria-label="စာမျက်နှာ စစ်ထုတ်ရန်">
+      <button class="status-filter active" type="button" data-status-filter="all" aria-pressed="true">အားလုံး</button>
+      <button class="status-filter" type="button" data-status-filter="done" aria-pressed="false">✅ ပြီးပြီး</button>
+      <button class="status-filter" type="button" data-status-filter="pending" aria-pressed="false">⏳ မပြီးသေး</button>
+      <button class="status-filter" type="button" data-status-filter="error" aria-pressed="false">❌ အမှား</button>
+    </div>
+    <div class="status-legend" aria-label="အရောင်နှင့် သင်္ကေတ အဓိပ္ပာယ်">
+      <span class="legend-chip">✅ ပြီးပြီး</span>
+      <span class="legend-chip">✏️ ပြင်ပြီး</span>
+      <span class="legend-chip">📄 PDF text</span>
+      <span class="legend-chip">⏳ မပြီးသေး</span>
+      <span class="legend-chip">🔄 Scan နေဆဲ</span>
+      <span class="legend-chip">❌ အမှား</span>
+      <span class="legend-chip">⚠️ Zawgyi</span>
+    </div>
+    <button class="btn" id="continuePendingBtn" type="button" style="display:none">
+      မပြီးသေးတဲ့ မျက်နှာများ ဆက် scan ရန်</button>
+    <div id="pageStatusGrid" aria-label="စာမျက်နှာလိုက် အခြေအနေ"></div>
+    <p class="hint" id="pageStatusEmpty" style="display:none"></p>
+  </section>
+
   <section class="card" id="reviewCard">
     <h2>၄။ Preview ကြည့် / အမှားပြင်ရန်</h2>
     <div class="viewtoggle">
@@ -393,7 +500,7 @@ service cloud.firestore {
     <button class="btn" id="exportBarEpub" type="button">📚 EPUB ထုတ်ရန်</button>
   </div>
 </div>
-<footer>Books for you • PDF OCR Web App v0.7 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v0.8 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -442,7 +549,8 @@ const state = {
   sessionModel: null,   // model that worked after a 503 switch (this run)
   activeControllers: new Set(),
   restoredFrom: null,
-  firebaseProjectId: null
+  firebaseProjectId: null,
+  statusFilter: "all"
 };
 
 // ---------- settings ----------
@@ -651,6 +759,7 @@ $("fileInput").addEventListener("change", async e => {
   const files = [...e.target.files];
   if (!files.length) return;
   state.pages = []; state.current = 0;
+  renderPageStatus();
   $("reviewCard").style.display = "none";
   $("exportCard").style.display = "none";
   setStatus(""); $("log").textContent = "";
@@ -687,7 +796,9 @@ $("fileInput").addEventListener("change", async e => {
         countsText() + "။ “ပြောင်းရန် စတင်ပါ” နှိပ်ရင် ကျန်တာပဲ ဆက် scan မယ်။");
       log("💾 အရင် progress ပြန်ယူပြီး — ပြီးထားတာတွေ မပျောက်ပါ");
     } else {
-      setStatus("အဆင်သင့်ဖြစ်ပြီ။ API key ထည့်ပြီး “ပြောင်းရန် စတင်ပါ” နှိပ်ပါ။");
+      syncPendingPagesFromRange();
+      setStatus("အဆင်သင့်ဖြစ်ပြီ။ API key ထည့်ပြီး “ပြောင်းရန် စတင်ပါ” နှိပ်ပါ။ " +
+        "အောက်က “📋 စာမျက်နှာ အခြေအနေ” မှာ မျက်နှာတိုင်း အခြေအနေကို ကြည့်နိုင်တယ်။");
     }
   } catch (err) {
     $("fileInfo").innerHTML = '<span class="err">ဖိုင်ဖွင့်မရပါ — ' + esc(err.message) + "</span>";
@@ -903,6 +1014,56 @@ function applyParagraphEdit(pageText, paraIndex, newText){
   return paras.filter(Boolean).join("\n\n");
 }
 // === PREVIEW PURE END ===
+
+// === PAGE STATUS PURE START (unit-tested) ===
+/* One clear status per page for the overview grid. `group` is the filter
+   bucket: done (incl. corrected + PDF text), pending (incl. working), or
+   error (incl. Zawgyi garbage that still needs a Gemini re-scan). */
+function pageStatusInfo(pg){
+  const page = pg || {};
+  if (page.status === "working")
+    return {key: "working", group: "pending", icon: "🔄",
+            label: "Scan နေဆဲ", shortLabel: "Scan နေဆဲ"};
+  if (page.status === "error")
+    return {key: "error", group: "error", icon: "❌",
+            label: "အမှား", shortLabel: "အမှား"};
+  if (page.status === "done" && isGarbageText(page.text))
+    return {key: "zawgyi", group: "error", icon: "⚠️",
+            label: "Zawgyi စာ — ပြန် scan ရန်", shortLabel: "Zawgyi"};
+  if (page.status === "done" && page.corrected)
+    return {key: "corrected", group: "done", icon: "✏️",
+            label: "စာလုံးပေါင်း ပြင်ပြီး", shortLabel: "ပြင်ပြီး"};
+  if (page.status === "done" && page.source === "text")
+    return {key: "text", group: "done", icon: "📄",
+            label: "PDF text", shortLabel: "PDF text"};
+  if (page.status === "done")
+    return {key: "done", group: "done", icon: "✅",
+            label: "ပြီးပြီး", shortLabel: "ပြီးပြီး"};
+  return {key: "pending", group: "pending", icon: "⏳",
+          label: "မပြီးသေး", shortLabel: "မပြီးသေး"};
+}
+function pageStatusCounts(pages){
+  const counts = {total: 0, done: 0, remaining: 0, error: 0,
+                  corrected: 0, working: 0, percent: 0};
+  for (const pg of pages || []) {
+    const info = pageStatusInfo(pg);
+    counts.total++;
+    if (info.group === "done") counts.done++;
+    else if (info.group === "error") counts.error++;
+    else counts.remaining++;
+    if (info.key === "corrected") counts.corrected++;
+    if (info.key === "working") counts.working++;
+  }
+  counts.percent = counts.total
+    ? Math.round(counts.done / counts.total * 100) : 0;
+  return counts;
+}
+function filterPagesByStatus(pages, filter){
+  const list = pages || [];
+  if (!filter || filter === "all") return [...list];
+  return list.filter(pg => pageStatusInfo(pg).group === filter);
+}
+// === PAGE STATUS PURE END ===
 
 /* Pre-flight estimate so a 222-page book doesn't silently burn quota. */
 function updateEstimate(){
@@ -1188,6 +1349,7 @@ function applyCorrection(pg, correctedText, modelUsed, switched){
   pg.correctedText = correctedText;
   pg.text = correctedText;
   pg.corrected = true;
+  schedulePageStatusRender();
   log("✏️ စာမျက်နှာ " + pg.num + " — စာလုံးပေါင်း ပြင်ပြီးပြီ" +
       (switched ? " (" + modelUsed + " နဲ့)" : ""));
   return true;
@@ -1273,6 +1435,7 @@ async function runCorrection(list){
   $("cancelBtn").style.display = "";
   $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
   setStatus("✏️ စာလုံးပေါင်း ပြင်နေပါတယ်… 0 / " + list.length + " မျက်နှာ");
+  renderPageStatus();
   const res = await correctPages(list);
   state.running = false;
   $("convertBtn").disabled = !state.kind; $("correctBtn").disabled = false;
@@ -1290,7 +1453,7 @@ async function runCorrection(list){
   updatePageSelect(); showPage(state.current); updateRetryFailedBtn();
   saveProgress();
   if (reviewView === "preview") renderPreview();
-  updateExportBar();
+  updateExportBar(); renderPageStatus();
   maybeAutoSaveFirebase();
   return res;
 }
@@ -1398,7 +1561,7 @@ function applySavedProgress(data, withFile){
     $("exportCard").style.display = "block";
   updatePageSelect(); showPage(0); updateRetryFailedBtn();
   setReviewView("preview");
-  updateExportBar();
+  updateExportBar(); renderPageStatus();
 }
 function pageCounts(){
   return {
@@ -1423,6 +1586,123 @@ function updateRetryFailedBtn(){
   const btn = $("retryFailedBtn");
   btn.style.display = n ? "" : "none";
   if (n) btn.textContent = "မအောင်မြင်တဲ့ စာမျက်နှာများ ပြန် scan ရန် (" + n + " မျက်နှာ)";
+  schedulePageStatusRender();
+}
+
+/* ---------- page-status overview grid ----------
+   Re-rendering 222 tiles on every page event is wasteful, so updates are
+   coalesced (~120ms) — still effectively live during scanning. */
+let pageStatusRenderTimer = null;
+function schedulePageStatusRender(){
+  if (pageStatusRenderTimer) return;
+  pageStatusRenderTimer = setTimeout(() => {
+    pageStatusRenderTimer = null;
+    renderPageStatus();
+  }, 120);
+}
+function renderPageStatus(){
+  const card = $("pageStatusCard");
+  if (!card) return;
+  if (!state.pages.length) { card.style.display = "none"; return; }
+  card.style.display = "block";
+  const counts = pageStatusCounts(state.pages);
+  const stats = [
+    ["စုစုပေါင်း", counts.total],
+    ["✅ ပြီးပြီး", counts.done],
+    ["⏳ ကျန်", counts.remaining],
+    ["❌ အမှား", counts.error],
+    ["✏️ ပြင်ပြီး", counts.corrected]
+  ];
+  $("pageStatusSummary").innerHTML = stats.map(([label, value]) =>
+    '<div class="status-stat"><b>' + value + "</b><span>" + label +
+    "</span></div>").join("");
+  $("pageStatusProgressBar").style.width = counts.percent + "%";
+  $("pageStatusProgressText").textContent = counts.percent + "%";
+
+  const filterLabels = {
+    all: "အားလုံး (" + counts.total + ")",
+    done: "✅ ပြီးပြီး (" + counts.done + ")",
+    pending: "⏳ မပြီးသေး (" + counts.remaining + ")",
+    error: "❌ အမှား (" + counts.error + ")"
+  };
+  document.querySelectorAll("[data-status-filter]").forEach(btn => {
+    const active = btn.dataset.statusFilter === state.statusFilter;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+    btn.textContent = filterLabels[btn.dataset.statusFilter] || btn.textContent;
+  });
+
+  const continueBtn = $("continuePendingBtn");
+  const todoCount = state.running ? 0 : failedPages().length;
+  continueBtn.style.display = todoCount ? "" : "none";
+  if (todoCount)
+    continueBtn.textContent =
+      "မပြီးသေးတဲ့ မျက်နှာများ ဆက် scan ရန် (" + todoCount + " မျက်နှာ)";
+
+  const visible = filterPagesByStatus(state.pages, state.statusFilter);
+  $("pageStatusGrid").innerHTML = visible.map(pg => {
+    const info = pageStatusInfo(pg);
+    const idx = state.pages.indexOf(pg);
+    const sourceNote = pg.source === "text" ? " • PDF text" :
+      pg.source === "gemini" ? " • Gemini OCR" : "";
+    const detail = "စာမျက်နှာ " + pg.num + " — " + info.label + sourceNote +
+      (pg.error ? " • " + pg.error : "");
+    return '<button class="page-tile ' + info.key +
+      (idx === state.current ? " current" : "") + '" type="button" ' +
+      'data-page-index="' + idx + '" title="' + esc(detail) + '" ' +
+      'aria-label="' + esc(detail) + '"' +
+      (idx === state.current ? ' aria-current="true"' : "") + ">" +
+      '<span class="tile-icon" aria-hidden="true">' + info.icon + "</span>" +
+      '<span class="tile-num">' + pg.num + "</span>" +
+      '<span class="tile-label">' + esc(info.shortLabel) + "</span></button>";
+  }).join("");
+  const empty = $("pageStatusEmpty");
+  if (!visible.length) {
+    empty.style.display = "";
+    empty.textContent = state.statusFilter === "done"
+      ? "ပြီးတဲ့ စာမျက်နှာ မရှိသေးပါ။"
+      : state.statusFilter === "pending"
+        ? "မပြီးသေးတဲ့ စာမျက်နှာ မရှိတော့ပါ 🎉"
+        : state.statusFilter === "error"
+          ? "အမှား စာမျက်နှာ မရှိပါ 🎉"
+          : "စာမျက်နှာ မရှိသေးပါ။";
+  } else empty.style.display = "none";
+}
+document.querySelectorAll("[data-status-filter]").forEach(btn =>
+  btn.addEventListener("click", () => {
+    state.statusFilter = btn.dataset.statusFilter;
+    renderPageStatus();
+  }));
+$("pageStatusGrid").addEventListener("click", async e => {
+  const tile = e.target.closest("[data-page-index]");
+  if (!tile) return;
+  const idx = parseInt(tile.dataset.pageIndex);
+  if (!state.pages[idx]) return;
+  $("reviewCard").style.display = "block";
+  setReviewView("edit");
+  await showPage(idx);
+  renderPageStatus();
+  $("reviewCard").scrollIntoView({behavior: "smooth", block: "start"});
+});
+$("continuePendingBtn").addEventListener("click", () => {
+  if (!state.running) $("retryFailedBtn").click();
+});
+/* Before scanning starts, show the selected range as pending tiles.
+   Never rebuild once any page has text/status — that would lose progress. */
+function syncPendingPagesFromRange(){
+  if (!state.kind || state.running) return;
+  if (state.pages.some(pg => pg.status !== "pending" || pg.text.trim())) return;
+  let from = Math.max(1, parseInt($("pageFrom").value) || 1);
+  let to = Math.min(state.totalPages,
+                    parseInt($("pageTo").value) || state.totalPages);
+  if (to < from) [from, to] = [to, from];
+  state.pages = [];
+  for (let n = from; n <= to; n++)
+    state.pages.push({num: n, text: "", originalText: "", correctedText: "",
+                      corrected: false, source: "", status: "pending", error: ""});
+  state.current = 0;
+  updatePageSelect();
+  renderPageStatus();
 }
 
 /* Decide a page's path. Returns true if it needs Gemini OCR.
@@ -1535,10 +1815,11 @@ async function runPages(list, opts){
   $("retryFailedBtn").style.display = "none";
   $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
   $("reviewCard").style.display = "block";
-  updatePageSelect(); updateEstimate();
+  updatePageSelect(); updateEstimate(); renderPageStatus();
   let doneInRun = 0;
   const onPageDone = () => {
     doneInRun++;
+    schedulePageStatusRender();
     $("progressBar").style.width =
       Math.round(doneInRun / Math.max(1, list.length) * 100) + "%";
     if (!state.cancelled)
@@ -1552,6 +1833,7 @@ async function runPages(list, opts){
     while (classifyQueue.length && !state.cancelled && !state.fatal) {
       const pg = classifyQueue.shift();
       pg.status = "working";
+      schedulePageStatusRender();
       const needs = await classifyPage(pg, opts);
       if (needs) needGemini.push(pg);
       else { onPageDone(); updatePageSelect(); saveProgress(); }
@@ -1611,7 +1893,7 @@ async function runPages(list, opts){
   saveProgress();
   updateEstimate();
   if (reviewView === "preview") renderPreview();
-  updateExportBar();
+  updateExportBar(); renderPageStatus();
   maybeAutoSaveFirebase();
 }
 function checkKeyAndModel(){
@@ -1652,7 +1934,8 @@ $("convertBtn").addEventListener("click", async () => {
   if (kept) log("💾 ပြီးထားတဲ့ " + kept + " မျက်နှာကို ထိန်းထားပြီး ကျန်တာပဲ scan မယ်");
   const todo = state.pages.filter(pg => pg.status !== "done");
   showPage(0);
-  $("reviewCard").scrollIntoView({behavior: "smooth"});
+  renderPageStatus();
+  $("pageStatusCard").scrollIntoView({behavior: "smooth", block: "start"});
   if (!todo.length) {
     setStatus("🎉 ဒီစာမျက်နှာတွေ အားလုံး ပြီးထားပြီးသားပါ — " + countsText());
     $("exportCard").style.display = "block"; updateRetryFailedBtn(); return;
@@ -1676,6 +1959,7 @@ $("cancelBtn").addEventListener("click", () => {
   state.cancelled = true;
   for (const c of state.activeControllers) { try { c.abort(); } catch (e) {} }
   setStatus("⏹ ရပ်လိုက်ပါပြီ — လုပ်လက်စတွေ ရပ်နေပါတယ်… • " + countsText());
+  schedulePageStatusRender();
 });
 
 // ---------- restore previous progress ----------
@@ -1801,6 +2085,7 @@ $("bookPreview").addEventListener("click", async e => {
 });
 /* Sticky export bar: always-reachable DOCX/EPUB + summary. */
 function updateExportBar(){
+  schedulePageStatusRender();
   const bar = $("exportBar");
   if (!bar) return;
   const c = pageCounts();
@@ -1857,9 +2142,10 @@ $("toggleOriginalBtn").addEventListener("click", () => {
     log("✏️ စာမျက်နှာ " + p.num + " — ပြင်ထားတဲ့စာကို ပြန်သုံးလိုက်ပြီ");
   }
   $("pageText").value = p.text || "";
-  showBadge(p); saveProgress();
+  showBadge(p); saveProgress(); renderPageStatus();
 });
 function updatePageSelect(){
+  schedulePageStatusRender();
   const sel = $("pageSelect");
   sel.innerHTML = state.pages.map((p, i) => {
     const mark = p.status === "done" ? "✔" : p.status === "error" ? "✘" :
@@ -1900,6 +2186,7 @@ $("pageText").addEventListener("input", e => {
 ["bookTitle","bookAuthor","pageFrom","pageTo"].forEach(id =>
   $(id).addEventListener("input", () => {
     clearTimeout(saveTimer); saveTimer = setTimeout(saveProgress, 500);
+    if (id === "pageFrom" || id === "pageTo") syncPendingPagesFromRange();
     updateEstimate();
   }));
 ["useTextLayer","forceGemini","apologyToggle"].forEach(id =>
