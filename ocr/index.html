@@ -295,6 +295,15 @@
     <label class="check"><input type="checkbox" id="forceGemini">
       <span>Text layer ကို မသုံးဘဲ Gemini နဲ့ အကုန် scan ရန်
       (စာသားတွေ အမှိုက်လို ထွက်နေရင် ဒါကို ဖွင့်ပါ — quota ပိုကုန်မယ်)</span></label>
+    <label for="spreadMode">📖 ဘယ်ညာ နှစ်မျက်နှာ (spread) — ဘယ်/ညာ ခွဲပြီး တစ်မျက်နှာစီ စီရန်</label>
+    <select id="spreadMode">
+      <option value="auto" selected>အလိုအလျောက် — အလျားလိုက် (landscape) မျက်နှာတွေကိုပဲ ဘယ်/ညာ ခွဲမယ် (အကြံပြု)</option>
+      <option value="always">အမြဲခွဲရန် — မျက်နှာတိုင်းကို ဘယ်/ညာ နှစ်ပိုင်း ခွဲမယ်</option>
+      <option value="off">ပိတ်ထား — မခွဲဘဲ တစ်မျက်နှာလုံး scan မယ်</option>
+    </select>
+    <p class="hint">စာအုပ်ကို ဖွင့်ပြီး ဘယ်ညာ နှစ်မျက်နှာ တစ်ပုံတည်း scan ထားတဲ့ PDF ဆိုရင်
+      ဘယ်ဘက်မျက်နှာ အရင်၊ ပြီးမှ ညာဘက်မျက်နှာ ဆိုပြီး တစ်မျက်နှာစီ ခွဲစီပေးမယ်
+      (ဥပမာ 12-ဘယ် → 12-ညာ)။ စာတွေ ရောမသွားတော့ဘူး။</p>
   </section>
 
   <section class="card">
@@ -578,7 +587,7 @@ service cloud.firestore {
   </div>
   <img id="lightboxImg" class="fit" alt="မူရင်း PDF စာမျက်နှာပုံ အကြီး">
 </div>
-<footer>Books for you • PDF OCR Web App v1.0 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v1.1 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -661,6 +670,19 @@ function currentModel(){
 }
 function currentKey(){ return $("apiKey").value.trim(); }
 $("forceGemini").checked = localStorage.getItem("bfy_force_gemini") === "1";
+const savedSpread = localStorage.getItem("bfy_spread_mode");
+if (["auto","always","off"].includes(savedSpread)) $("spreadMode").value = savedSpread;
+function currentSpreadMode(){ return $("spreadMode").value || "auto"; }
+$("spreadMode").addEventListener("change", e => {
+  localStorage.setItem("bfy_spread_mode", e.target.value);
+  updateEstimate();
+  // Rebuild pending tiles as logical half-pages when nothing is done yet.
+  if (state.kind && !state.running &&
+      !state.pages.some(pg => pg.status !== "pending" || pg.text.trim())) {
+    state.pages = [];
+    syncPendingPagesFromRange();
+  }
+});
 $("forceGemini").addEventListener("change", e =>
   localStorage.setItem("bfy_force_gemini", e.target.checked ? "1" : "0"));
 $("autoFallback").checked = localStorage.getItem("bfy_auto_fallback") !== "0";
@@ -780,7 +802,8 @@ function joinChunks(parts, single){
 }
 function serializePage(pg){
   const data = {
-    num: pg.num, source: pg.source || "", status: pg.status || "pending",
+    num: pg.num, pdfPage: pg.pdfPage || pg.num, side: pg.side || "",
+    source: pg.source || "", status: pg.status || "pending",
     corrected: !!pg.corrected, error: pg.error || ""
   };
   const fields = [["text", pg.text], ["originalText", pg.originalText],
@@ -794,7 +817,8 @@ function serializePage(pg){
 }
 function deserializePage(d){
   return {
-    num: d.num,
+    num: d.num, pdfPage: d.pdfPage || d.num,
+    side: (d.side === "L" || d.side === "R") ? d.side : "",
     text: joinChunks(d.textParts, d.text),
     originalText: joinChunks(d.originalTextParts, d.originalText),
     correctedText: joinChunks(d.correctedTextParts, d.correctedText),
@@ -813,11 +837,11 @@ function serializeProject(meta, pages){
       doneCount: pages.filter(pg => pg.status === "done").length,
       settings: meta.settings || {}
     },
-    pages: pages.map(pg => ({id: String(pg.num), data: serializePage(pg)}))
+    pages: pages.map(pg => ({id: pageKey(pg), data: serializePage(pg)}))
   };
 }
 function deserializeProject(doc, pageDocs){
-  const pages = pageDocs.map(deserializePage).sort((a, b) => a.num - b.num);
+  const pages = pageDocs.map(deserializePage).sort(comparePages);
   return {
     title: doc.title || "", author: doc.author || "",
     fileName: doc.fileName || "", totalPages: doc.totalPages || pages.length,
@@ -825,6 +849,7 @@ function deserializeProject(doc, pageDocs){
     pageTo: pages.length ? pages[pages.length - 1].num : 1,
     useTextLayer: !(doc.settings && doc.settings.useTextLayer === false),
     forceGemini: !!(doc.settings && doc.settings.forceGemini),
+    spreadMode: (doc.settings && doc.settings.spreadMode) || "auto",
     apology: !(doc.settings && doc.settings.apology === false),
     pages
   };
@@ -845,7 +870,49 @@ function originalCacheEvictions(keys, max){
 function pageCounterText(index, total, num){
   if (!total) return "စာမျက်နှာ – / –";
   return "စာမျက်နှာ " + (index + 1) + " / " + total +
-    (num && num !== index + 1 ? " (PDF မျက်နှာ " + num + ")" : "");
+    (num && String(num) !== String(index + 1) ? " (PDF မျက်နှာ " + num + ")" : "");
+}
+/* ---------- two-page spread (ဘယ်ညာ နှစ်မျက်နှာ) helpers (v1.1) ----------
+   A spread PDF page holds the left and right book pages in one image.
+   Each half becomes its own logical page: num = PDF page number,
+   side = "L" | "R" ("" for a normal whole page). Order is always
+   left half first, then right half. */
+function isSpreadPage(width, height, mode){
+  if (mode === "off") return false;
+  if (mode === "always") return true;
+  return width > 0 && height > 0 && width > height * 1.15;   // auto
+}
+/* Crop rectangle for one half, with ~1% centre overlap so characters
+   near the gutter are not cut in half. */
+function splitGeometry(width, height, side){
+  const w = Math.max(2, Math.round(width)), h = Math.max(1, Math.round(height));
+  const half = Math.round(w / 2);
+  const overlap = Math.round(w * 0.01);
+  if (side === "L") return {x: 0, y: 0, width: Math.min(w, half + overlap), height: h};
+  const x = Math.max(0, half - overlap);
+  return {x, y: 0, width: w - x, height: h};
+}
+function pageKey(pg){
+  if (!pg) return "";
+  return String(pg.num) + (pg.side === "L" || pg.side === "R" ? pg.side : "");
+}
+function pageLabel(pg){
+  if (!pg) return "";
+  if (pg.side === "L") return pg.num + "-ဘယ်";
+  if (pg.side === "R") return pg.num + "-ညာ";
+  return String(pg.num);
+}
+function sideOrder(side){ return side === "L" ? 1 : side === "R" ? 2 : 0; }
+function comparePages(a, b){
+  return (a.num - b.num) || (sideOrder(a.side) - sideOrder(b.side));
+}
+/* Expand one whole page record into left+right logical pages. */
+function splitPageRecord(pg){
+  const base = {num: pg.num, pdfPage: pg.pdfPage || pg.num,
+                text: "", originalText: "", correctedText: "",
+                corrected: false, source: "", status: "pending", error: ""};
+  return [Object.assign({}, base, {side: "L"}),
+          Object.assign({}, base, {side: "R"})];
 }
 // === PURE HELPERS END ===
 
@@ -855,6 +922,7 @@ $("fileInput").addEventListener("change", async e => {
   const files = [...e.target.files];
   if (!files.length) return;
   state.pages = []; state.current = 0;
+  pageDimsCache.clear();
   clearOriginalCache();
   renderPageStatus();
   $("reviewCard").style.display = "none";
@@ -933,12 +1001,90 @@ async function pageCanvas(num, width){
     ? renderPdfPage(num, width)
     : loadImageCanvas(state.imageFiles[num - 1], width);
 }
-async function pageTextLayer(num){
+const pageDimsCache = new Map();   // pdf page num -> {width, height}
+async function pageDimensions(num){
+  if (pageDimsCache.has(num)) return pageDimsCache.get(num);
+  let dims = null;
+  try {
+    if (state.kind === "pdf") {
+      const page = await state.pdfDoc.getPage(num);
+      const vp = page.getViewport({scale: 1});
+      dims = {width: vp.width, height: vp.height};
+    } else if (state.kind === "images" && state.imageFiles[num - 1]) {
+      const url = URL.createObjectURL(state.imageFiles[num - 1]);
+      try {
+        dims = await new Promise((res, rej) => {
+          const i = new Image();
+          i.onload = () => res({width: i.naturalWidth, height: i.naturalHeight});
+          i.onerror = rej; i.src = url;
+        });
+      } finally { URL.revokeObjectURL(url); }
+    }
+  } catch (e) { dims = null; }
+  if (dims) pageDimsCache.set(num, dims);
+  return dims;
+}
+/* Canvas for one logical page: whole page, or the left/right half of a
+   spread (rendered at 2x width then cropped, so each half keeps the
+   requested resolution). */
+async function logicalPageCanvas(pg, width, opts){
+  if (!pg.side) return pageCanvas(pg.num, width);
+  const full = await pageCanvas(pg.num, width * 2);
+  const g = splitGeometry(full.width, full.height, pg.side);
+  const canvas = document.createElement("canvas");
+  canvas.width = g.width; canvas.height = g.height;
+  canvas.getContext("2d").drawImage(full, g.x, g.y, g.width, g.height,
+                                    0, 0, g.width, g.height);
+  // Spread scans have wide white margins/gutter: trimming them before
+  // OCR gives the text more effective resolution.
+  return (opts && opts.trim) ? trimWhiteMargins(canvas) : canvas;
+}
+function trimWhiteMargins(canvas){
+  try {
+    const w = canvas.width, h = canvas.height;
+    const ctx = canvas.getContext("2d");
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const step = Math.max(1, Math.floor(Math.min(w, h) / 400));
+    let minX = w, minY = h, maxX = -1, maxY = -1;
+    for (let y = 0; y < h; y += step) {
+      for (let x = 0; x < w; x += step) {
+        const i = (y * w + x) * 4;
+        if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) {
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) return canvas;                 // blank page
+    const pad = Math.round(Math.min(w, h) * 0.02);
+    minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+    maxX = Math.min(w - 1, maxX + pad); maxY = Math.min(h - 1, maxY + pad);
+    if (minX === 0 && minY === 0 && maxX === w - 1 && maxY === h - 1)
+      return canvas;
+    const out = document.createElement("canvas");
+    out.width = maxX - minX + 1; out.height = maxY - minY + 1;
+    out.getContext("2d").drawImage(canvas, minX, minY, out.width, out.height,
+                                   0, 0, out.width, out.height);
+    return out;
+  } catch (e) { return canvas; }
+}
+async function pageTextLayer(num, side){
   if (state.kind !== "pdf") return "";
   const page = await state.pdfDoc.getPage(num);
   const tc = await page.getTextContent();
+  // Spread half: keep only text items on that side of the centre gutter.
+  let items = tc.items;
+  if (side === "L" || side === "R") {
+    const vp = page.getViewport({scale: 1});
+    const midX = vp.width / 2;
+    items = items.filter(item => {
+      const x = item.transform ? item.transform[4] : 0;
+      const w = item.width || 0;
+      return side === "L" ? (x + w / 2) < midX : (x + w / 2) >= midX;
+    });
+  }
   let out = "", lastY = null;
-  for (const item of tc.items) {
+  for (const item of items) {
     const y = item.transform ? item.transform[5] : null;
     if (lastY !== null && y !== null && Math.abs(y - lastY) > 2) out += "\n";
     out += item.str;
@@ -995,7 +1141,7 @@ function isGarbageText(t){
 // === BATCH PURE START (unit-tested) ===
 /* Multiple pages per Gemini request, separated by ===PAGE n=== markers.
    Cuts request count ~batchSize× — the main speed/quota fix for big books. */
-function pageMarker(num){ return "===PAGE " + num + "==="; }
+function pageMarker(key){ return "===PAGE " + key + "==="; }
 function batchOcrPrompt(nums){
   return "You will receive " + nums.length + " scanned Myanmar book pages, " +
     "each image preceded by a marker line like ===PAGE 12===. " +
@@ -1034,10 +1180,10 @@ function batchCorrectPrompt(nums){
     ". Output nothing before the first marker, no commentary, no markdown.";
 }
 function buildBatchCorrectBody(pages){   // pages: [{num, text}]
-  const body = pages.map(pg => pageMarker(pg.num) + "\n" + String(pg.text || ""))
+  const body = pages.map(pg => pageMarker(pageKey(pg)) + "\n" + String(pg.text || ""))
     .join("\n\n");
   return {
-    contents: [{parts: [{text: batchCorrectPrompt(pages.map(pg => pg.num)) +
+    contents: [{parts: [{text: batchCorrectPrompt(pages.map(pageKey)) +
       "\n\nText to proofread:\n" + body}]}],
     generationConfig: {temperature: 0}
   };
@@ -1047,9 +1193,9 @@ function buildBatchCorrectBody(pages){   // pages: [{num, text}]
    Returns {texts: {num: text}, missing: [num,...]}. */
 function parseBatchResponse(raw, nums){
   const texts = {};
-  const wanted = new Set(nums.map(Number));
+  const wanted = new Set(nums.map(String));
   const lines = String(raw || "").split(/\r?\n/);
-  const markerRe = /^\s*\**\s*===+\s*PAGE\s+(\d+)\s*===+\s*\**\s*$/i;
+  const markerRe = /^\s*\**\s*===+\s*PAGE\s+(\d+[LR]?)\s*===+\s*\**\s*$/i;
   let cur = null, buf = [];
   const flush = () => {
     if (cur !== null && wanted.has(cur)) {
@@ -1060,11 +1206,11 @@ function parseBatchResponse(raw, nums){
   };
   for (const line of lines) {
     const m = line.match(markerRe);
-    if (m) { flush(); cur = parseInt(m[1]); }
+    if (m) { flush(); cur = m[1].toUpperCase(); }
     else if (cur !== null) buf.push(line);
   }
   flush();
-  return {texts, missing: nums.filter(n => !(Number(n) in texts))};
+  return {texts, missing: nums.filter(n => !(String(n) in texts))};
 }
 function estimateRequests(remainingPages, batchSize, autoCorrect){
   const b = [1,2,4,6].includes(batchSize) ? batchSize : 4;
@@ -1095,7 +1241,8 @@ function buildPreviewModel(pages, title, author, apology){
   return {
     title: title || "စာအုပ်", author: author || "", apology: !!apology,
     pages: (pages || []).map(pg => ({
-      num: pg.num, status: pg.status, corrected: !!pg.corrected,
+      num: pg.num, key: pageKey(pg), label: pageLabel(pg),
+      status: pg.status, corrected: !!pg.corrected,
       source: pg.source || "",
       paras: paragraphsOf(pg.text).map(text => ({
         text, heading: isHeading(text), warn: errorHints(text).length > 0
@@ -1173,7 +1320,13 @@ function updateEstimate(){
   const inRange = to - from + 1;
   const alreadyDone = state.pages.filter(pg =>
     pg.num >= from && pg.num <= to && pg.status === "done" && pg.text.trim()).length;
-  const remaining = Math.max(0, inRange - alreadyDone);
+  // Logical pages: halves count separately. If tiles are already expanded
+  // (or partially done) count pending logical pages directly.
+  const logicalPending = state.pages.filter(pg =>
+    pg.num >= from && pg.num <= to && pg.status !== "done").length;
+  const remaining = state.pages.length
+    ? logicalPending
+    : Math.max(0, inRange * (currentSpreadMode() === "always" ? 2 : 1));
   const est = estimateRequests(remaining, currentBatchSize(), $("autoCorrect").checked);
   let msg = "📊 ခန့်မှန်းချက် — ပြောင်းရန် " + remaining + " မျက်နှာ" +
     (alreadyDone ? " (ပြီးပြီး " + alreadyDone + " မျက်နှာ ချန်ထားတယ်)" : "") +
@@ -1181,7 +1334,10 @@ function updateEstimate(){
     " (OCR " + est.ocr + " ခု" +
     (est.correction ? " + စာလုံးပေါင်း " + est.correction + " ခု" : "") +
     ", " + currentBatchSize() + " မျက်နှာ batch)။" +
-    " Text ပါတဲ့ မျက်နှာတွေက request မကုန်လို့ တကယ်က ဒီထက် နည်းနိုင်တယ်။";
+    " Text ပါတဲ့ မျက်နှာတွေက request မကုန်လို့ တကယ်က ဒီထက် နည်းနိုင်တယ်။" +
+    (currentSpreadMode() === "auto"
+      ? " ဘယ်ညာ နှစ်မျက်နှာ (spread) ပါရင် ဘယ်/ညာ ခွဲပြီး မျက်နှာ ၂ ဆ ဖြစ်နိုင်တယ်။"
+      : "");
   if (est.total > 150)
     msg += " ⚠️ Request 150 ကျော်နေလို့ free quota တစ်ရက်စာ ကုန်သွားနိုင်တယ် —" +
       " အပိုင်းလိုက် ခွဲပြောင်းပါ၊ ဒါမှမဟုတ် ⚡ မြန်အောင် လုပ်ရန် နှိပ်ပါ။" +
@@ -1382,8 +1538,8 @@ async function geminiOcrRetry(jpegB64, pageNum){
     geminiRetryOpts(pageNum, (model, b64) => geminiOcrWithModel(b64, model)));
 }
 function pageRangeLabel(pages){
-  if (pages.length === 1) return String(pages[0].num);
-  return pages[0].num + "–" + pages[pages.length - 1].num;
+  if (pages.length === 1) return pageLabel(pages[0]);
+  return pageLabel(pages[0]) + "–" + pageLabel(pages[pages.length - 1]);
 }
 async function geminiBatchOcrRetry(items, pages){
   return geminiOcrWithFallback(items, pageRangeLabel(pages),
@@ -1447,12 +1603,12 @@ function applyCorrection(pg, correctedText, modelUsed, switched){
   pg.text = correctedText;
   pg.corrected = true;
   schedulePageStatusRender();
-  log("✏️ စာမျက်နှာ " + pg.num + " — စာလုံးပေါင်း ပြင်ပြီးပြီ" +
+  log("✏️ စာမျက်နှာ " + pageLabel(pg) + " — စာလုံးပေါင်း ပြင်ပြီးပြီ" +
       (switched ? " (" + modelUsed + " နဲ့)" : ""));
   return true;
 }
 async function correctOnePage(pg){
-  const result = await geminiCorrectRetry(pg.text, pg.num);
+  const result = await geminiCorrectRetry(pg.text, pageLabel(pg));
   if (!applyCorrection(pg, result.text, result.modelUsed, result.switched))
     throw new GeminiError("ပြင်ထားတဲ့စာက မူရင်းနဲ့ အရမ်းကွာနေလို့ မသုံးပါ", 0, false);
 }
@@ -1476,7 +1632,7 @@ async function correctPages(list){
     let parsed = null, result = null;
     try {
       result = await geminiBatchCorrectRetry(pages);
-      parsed = parseBatchResponse(result.text, pages.map(pg => pg.num));
+      parsed = parseBatchResponse(result.text, pages.map(pageKey));
     } catch (e) {
       if (state.cancelled || e.code === -1 || e.fatal) throw e;
       log("⚠️ စာမျက်နှာ " + pageRangeLabel(pages) + " batch ပြင်မရပါ (" +
@@ -1484,7 +1640,7 @@ async function correctPages(list){
     }
     for (const pg of pages) {
       if (state.cancelled || state.fatal) return;
-      const t = parsed && parsed.texts[pg.num];
+      const t = parsed && parsed.texts[pageKey(pg)];
       if (t && applyCorrection(pg, t, result.modelUsed, result.switched)) {
         doneCount++; notePage(pg); continue;
       }
@@ -1492,11 +1648,11 @@ async function correctPages(list){
       try { await correctOnePage(pg); doneCount++; }
       catch (e) {
         if (state.cancelled || e.code === -1) {
-          log("⏹ စာမျက်နှာ " + pg.num + " — ရပ်လိုက်လို့ စာလုံးပေါင်း မပြင်ရသေးပါ (မူရင်းအတိုင်း ရှိတယ်)");
+          log("⏹ စာမျက်နှာ " + pageLabel(pg) + " — ရပ်လိုက်လို့ စာလုံးပေါင်း မပြင်ရသေးပါ (မူရင်းအတိုင်း ရှိတယ်)");
           notePage(pg); return;
         }
         failCount++;
-        log("✘ စာမျက်နှာ " + pg.num + " — စာလုံးပေါင်း ပြင်မရပါ: " + e.message +
+        log("✘ စာမျက်နှာ " + pageLabel(pg) + " — စာလုံးပေါင်း ပြင်မရပါ: " + e.message +
             " (မူရင်းစာ အတိုင်းပဲ ထားထားတယ်)");
         if (e.fatal && !state.fatal) state.fatal = e;
       }
@@ -1600,9 +1756,11 @@ function saveProgress(){
       pageFrom: $("pageFrom").value, pageTo: $("pageTo").value,
       useTextLayer: $("useTextLayer").checked,
       forceGemini: $("forceGemini").checked,
+      spreadMode: currentSpreadMode(),
       apology: $("apologyToggle").checked,
       pages: state.pages.map(pg => ({
-        num: pg.num, text: pg.text, source: pg.source,
+        num: pg.num, pdfPage: pg.pdfPage || pg.num, side: pg.side || "",
+        text: pg.text, source: pg.source,
         originalText: pg.originalText || "", correctedText: pg.correctedText || "",
         corrected: !!pg.corrected,
         status: pg.status === "working" ? "pending" : pg.status,
@@ -1629,7 +1787,9 @@ function loadSavedProgress(){
 function applySavedProgress(data, withFile){
   state.pages = data.pages.map(pg => {
     const out = {
-      num: pg.num, text: pg.text || "", source: pg.source || "",
+      num: pg.num, pdfPage: pg.pdfPage || pg.num,
+      side: (pg.side === "L" || pg.side === "R") ? pg.side : "",
+      text: pg.text || "", source: pg.source || "",
       originalText: pg.originalText || "", correctedText: pg.correctedText || "",
       corrected: !!pg.corrected,
       status: pg.status === "done" ? "done" : (pg.status === "error" ? "error" : "pending"),
@@ -1652,6 +1812,8 @@ function applySavedProgress(data, withFile){
   if (data.pageTo) $("pageTo").value = data.pageTo;
   if (typeof data.useTextLayer === "boolean") $("useTextLayer").checked = data.useTextLayer;
   if (typeof data.forceGemini === "boolean") $("forceGemini").checked = data.forceGemini;
+  if (["auto","always","off"].includes(data.spreadMode))
+    $("spreadMode").value = data.spreadMode;
   if (typeof data.apology === "boolean") $("apologyToggle").checked = data.apology;
   $("reviewCard").style.display = "block";
   if (state.pages.some(pg => pg.status === "done"))
@@ -1742,7 +1904,7 @@ function renderPageStatus(){
     const idx = state.pages.indexOf(pg);
     const sourceNote = pg.source === "text" ? " • PDF text" :
       pg.source === "gemini" ? " • Gemini OCR" : "";
-    const detail = "စာမျက်နှာ " + pg.num + " — " + info.label + sourceNote +
+    const detail = "စာမျက်နှာ " + pageLabel(pg) + " — " + info.label + sourceNote +
       (pg.error ? " • " + pg.error : "");
     return '<button class="page-tile ' + info.key +
       (idx === state.current ? " current" : "") + '" type="button" ' +
@@ -1750,7 +1912,7 @@ function renderPageStatus(){
       'aria-label="' + esc(detail) + '"' +
       (idx === state.current ? ' aria-current="true"' : "") + ">" +
       '<span class="tile-icon" aria-hidden="true">' + info.icon + "</span>" +
-      '<span class="tile-num">' + pg.num + "</span>" +
+      '<span class="tile-num">' + esc(pageLabel(pg)) + "</span>" +
       '<span class="tile-label">' + esc(info.shortLabel) + "</span></button>";
   }).join("");
   const empty = $("pageStatusEmpty");
@@ -1795,12 +1957,70 @@ function syncPendingPagesFromRange(){
   if (to < from) [from, to] = [to, from];
   state.pages = [];
   for (let n = from; n <= to; n++)
-    state.pages.push({num: n, text: "", originalText: "", correctedText: "",
+    state.pages.push({num: n, pdfPage: n, side: "", text: "",
+                      originalText: "", correctedText: "",
                       corrected: false, source: "", status: "pending", error: ""});
   state.current = 0;
   updatePageSelect();
   renderPageStatus();
   updateOriginalPanel();
+  expandPendingSpreads(from, to);
+}
+/* Replace pending whole pages with left/right logical pages where the
+   PDF page is a spread, so grid/estimate show 12-ဘယ် / 12-ညာ upfront. */
+let spreadExpandSeq = 0;
+async function expandPendingSpreads(from, to){
+  const mode = currentSpreadMode();
+  if (mode === "off" || !state.kind) return;
+  const seq = ++spreadExpandSeq;
+  const fileAtStart = state.fileName;
+  const expanded = [];
+  let anySpread = false;
+  for (let n = from; n <= to; n++) {
+    const dims = await pageDimensions(n);
+    if (seq !== spreadExpandSeq || state.fileName !== fileAtStart ||
+        state.running) return;
+    if (dims && isSpreadPage(dims.width, dims.height, mode)) {
+      anySpread = true;
+      expanded.push(...splitPageRecord({num: n, pdfPage: n}));
+    } else {
+      expanded.push({num: n, pdfPage: n, side: "", text: "",
+                     originalText: "", correctedText: "", corrected: false,
+                     source: "", status: "pending", error: ""});
+    }
+  }
+  if (!anySpread) return;
+  if (state.pages.some(pg => pg.status !== "pending" || pg.text.trim())) return;
+  state.pages = expanded;
+  state.current = 0;
+  log("📖 ဘယ်ညာ နှစ်မျက်နှာ (spread) တွေ့လို့ ဘယ်/ညာ ခွဲထားပြီ — " +
+      expanded.length + " မျက်နှာ (ဘယ်မျက်နှာ အရင်၊ ပြီးမှ ညာမျက်နှာ)");
+  updatePageSelect(); renderPageStatus(); updateEstimate();
+  updateOriginalPanel();
+}
+/* Expand any whole pages in a run list into halves (covers re-scan /
+   retry / range changes where pending expansion didn't happen).
+   Mutates state.pages in place, returns the new run list in order. */
+async function expandSpreadPages(list, opts){
+  const mode = currentSpreadMode();
+  if (mode === "off" || !state.kind) return list;
+  const out = [];
+  for (const pg of list) {
+    if (pg.side) { out.push(pg); continue; }
+    const dims = await pageDimensions(pg.num);
+    if (!dims || !isSpreadPage(dims.width, dims.height, mode)) {
+      out.push(pg); continue;
+    }
+    const halves = splitPageRecord(pg);
+    const idx = state.pages.indexOf(pg);
+    if (idx >= 0) state.pages.splice(idx, 1, ...halves);
+    else state.pages.push(...halves);
+    if (state.current > idx && idx >= 0) state.current++;
+    log("📖 စာမျက်နှာ " + pg.num + " က ဘယ်ညာ နှစ်မျက်နှာ (spread) မို့ " +
+        pg.num + "-ဘယ် → " + pg.num + "-ညာ ခွဲပြီး တစ်မျက်နှာစီ စီမယ်");
+    out.push(...halves);
+  }
+  return out;
 }
 
 /* Decide a page's path. Returns true if it needs Gemini OCR.
@@ -1809,15 +2029,15 @@ async function classifyPage(pg, opts){
   const forceGemini = (opts && opts.forceGemini) || $("forceGemini").checked;
   if (!forceGemini && $("useTextLayer").checked && state.kind === "pdf") {
     let t = "";
-    try { t = await pageTextLayer(pg.num); } catch (e) { t = ""; }
+    try { t = await pageTextLayer(pg.num, pg.side); } catch (e) { t = ""; }
     if (textQualityOk(t)) {
       pg.text = t; pg.originalText = t; pg.correctedText = ""; pg.corrected = false;
       pg.source = "text"; pg.status = "done"; pg.error = "";
-      log("✔ စာမျက်နှာ " + pg.num + " — PDF text တိုက်ရိုက်ယူပြီး");
+      log("✔ စာမျက်နှာ " + pageLabel(pg) + " — PDF text တိုက်ရိုက်ယူပြီး");
       return false;
     }
     if (t && t.trim().length >= 60)
-      log("⚠️ စာမျက်နှာ " + pg.num + " — PDF text က Zawgyi/အမှိုက်စာ ဖြစ်နေလို့ Gemini နဲ့ scan မယ်");
+      log("⚠️ စာမျက်နှာ " + pageLabel(pg) + " — PDF text က Zawgyi/အမှိုက်စာ ဖြစ်နေလို့ Gemini နဲ့ scan မယ်");
   }
   return true;
 }
@@ -1825,16 +2045,16 @@ function finishOcrPage(pg, text, modelUsed, switched){
   pg.text = text; pg.originalText = text;
   pg.correctedText = ""; pg.corrected = false;
   pg.source = "gemini"; pg.status = "done"; pg.error = "";
-  log("✔ စာမျက်နှာ " + pg.num + " — Gemini scan ပြီးပြီ" +
+  log("✔ စာမျက်နှာ " + pageLabel(pg) + " — Gemini scan ပြီးပြီ" +
       (switched ? " (" + modelUsed + " နဲ့)" : ""));
 }
 function failOcrPage(pg, e){
   if (state.cancelled || e.code === -1) {
     pg.status = pg.text.trim() ? "done" : "pending"; pg.error = "";
-    log("⏹ စာမျက်နှာ " + pg.num + " — ရပ်လိုက်လို့ ကျန်ခဲ့တယ်");
+    log("⏹ စာမျက်နှာ " + pageLabel(pg) + " — ရပ်လိုက်လို့ ကျန်ခဲ့တယ်");
   } else {
     pg.status = "error"; pg.error = e.message;
-    log("✘ စာမျက်နှာ " + pg.num + " — " + e.message);
+    log("✘ စာမျက်နှာ " + pageLabel(pg) + " — " + e.message);
     if (e.fatal && !state.fatal) state.fatal = e;
   }
 }
@@ -1842,9 +2062,9 @@ async function ocrOnePage(pg){
   pg.status = "working"; updatePageSelect(); if (isCurrent(pg)) showBadge(pg);
   try {
     if (state.cancelled) { pg.status = "pending"; return; }
-    const canvas = await pageCanvas(pg.num, 2200);
+    const canvas = await logicalPageCanvas(pg, 2200, {trim: true});
     const b64 = canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
-    const result = await geminiOcrRetry(b64, pg.num);
+    const result = await geminiOcrRetry(b64, pageLabel(pg));
     finishOcrPage(pg, result.text, result.modelUsed, result.switched);
   } catch (e) { failOcrPage(pg, e); }
   finally {
@@ -1864,15 +2084,15 @@ async function ocrBatch(pages, onPageDone){
     const items = [];
     for (const pg of pages) {
       if (state.cancelled) { pg.status = "pending"; onPageDone(); continue; }
-      const canvas = await pageCanvas(pg.num, 1900);
-      items.push({num: pg.num,
+      const canvas = await logicalPageCanvas(pg, 1900, {trim: true});
+      items.push({num: pageKey(pg),
                   b64: canvas.toDataURL("image/jpeg", 0.8).split(",")[1]});
     }
     if (items.length) {
       log("📦 စာမျက်နှာ " + pageRangeLabel(pages) + " — " + items.length +
           " မျက်နှာကို request တစ်ခုတည်းနဲ့ scan နေပါတယ်…");
       result = await geminiBatchOcrRetry(items, pages);
-      parsed = parseBatchResponse(result.text, pages.map(pg => pg.num));
+      parsed = parseBatchResponse(result.text, pages.map(pageKey));
     }
   } catch (e) {
     if (state.cancelled || e.code === -1 || e.fatal) {
@@ -1885,7 +2105,7 @@ async function ocrBatch(pages, onPageDone){
   }
   for (const pg of pages) {
     if (pg.status !== "working") continue;   // already counted (cancelled)
-    const t = parsed && parsed.texts[pg.num];
+    const t = parsed && parsed.texts[pageKey(pg)];
     if (t) {
       finishOcrPage(pg, t, result.modelUsed, result.switched);
       onPageDone();
@@ -1893,7 +2113,7 @@ async function ocrBatch(pages, onPageDone){
       pg.status = pg.text.trim() ? "done" : "pending";
       onPageDone();
     } else {
-      log("↪️ စာမျက်နှာ " + pg.num + " — batch မှာ မပါလာလို့ သီးသန့် ပြန် scan မယ်");
+      log("↪️ စာမျက်နှာ " + pageLabel(pg) + " — batch မှာ မပါလာလို့ သီးသန့် ပြန် scan မယ်");
       await ocrOnePage(pg);
       onPageDone();
     }
@@ -1907,6 +2127,7 @@ async function ocrBatch(pages, onPageDone){
 /* Run OCR over the given pages only; completed pages elsewhere are untouched.
    Text-layer pages finish locally; scanned pages go to Gemini in batches. */
 async function runPages(list, opts){
+  list = await expandSpreadPages(list, opts);
   state.cancelled = false; state.fatal = null; state.running = true;
   state.parallelism = 2; state.throttled = false; state.sessionModel = null;
   $("convertBtn").disabled = true; $("cancelBtn").style.display = "";
@@ -1939,7 +2160,7 @@ async function runPages(list, opts){
   }
   await Promise.all([classifyWorker(), classifyWorker(),
                      classifyWorker(), classifyWorker()]);
-  needGemini.sort((a, b) => a.num - b.num);
+  needGemini.sort(comparePages);
   if (needGemini.length && !state.cancelled && !state.fatal)
     log("🤖 Gemini scan လိုတဲ့ စာမျက်နှာ " + needGemini.length + " မျက်နှာ — " +
         currentBatchSize() + " မျက်နှာ batch နဲ့ request ~" +
@@ -2012,19 +2233,26 @@ $("convertBtn").addEventListener("click", async () => {
 
   // Keep already-finished pages if re-running the same range (e.g. after
   // refresh + restore): only missing/failed pages are scanned again.
-  const existing = new Map(state.pages.map(pg => [pg.num, pg]));
-  const sameRange = state.pages.length === (to - from + 1) &&
-    state.pages.every(pg => pg.num >= from && pg.num <= to);
-  state.pages = [];
-  for (let n = from; n <= to; n++) {
-    const old = sameRange ? existing.get(n) : null;
-    const keepOld = old && old.status === "done" && old.text.trim() &&
-      !isGarbageText(old.text) &&
-      !($("forceGemini").checked && old.source === "text");
-    state.pages.push(keepOld
-      ? old
-      : {num: n, text: "", originalText: "", correctedText: "", corrected: false,
-         source: "", status: "pending", error: ""});
+  // Logical half-pages (12-ဘယ်/12-ညာ) are kept as-is.
+  const inRange = state.pages.filter(pg => pg.num >= from && pg.num <= to);
+  const coversRange = inRange.length >= (to - from + 1) &&
+    new Set(inRange.map(pg => pg.num)).size === (to - from + 1);
+  if (coversRange) {
+    state.pages = inRange.map(pg => {
+      const keepOld = pg.status === "done" && pg.text.trim() &&
+        !isGarbageText(pg.text) &&
+        !($("forceGemini").checked && pg.source === "text");
+      return keepOld ? pg
+        : {num: pg.num, pdfPage: pg.pdfPage || pg.num, side: pg.side || "",
+           text: "", originalText: "", correctedText: "", corrected: false,
+           source: "", status: "pending", error: ""};
+    });
+  } else {
+    state.pages = [];
+    for (let n = from; n <= to; n++)
+      state.pages.push({num: n, pdfPage: n, side: "", text: "",
+                        originalText: "", correctedText: "", corrected: false,
+                        source: "", status: "pending", error: ""});
   }
   state.current = 0;
   $("log").textContent = "";
@@ -2122,22 +2350,22 @@ function renderPreview(){
       "</div>";
   }
   for (const pg of model.pages) {
-    html += '<div class="pv-page" id="pv-page-' + pg.num +
+    html += '<div class="pv-page" id="pv-page-' + pg.key +
       '"><div class="pv-pagehead">' +
-      "<span>စာမျက်နှာ " + pg.num + "</span>" +
+      "<span>စာမျက်နှာ " + esc(pg.label) + "</span>" +
       (pg.corrected ? '<span class="badge corrected">✏️ ပြင်ပြီး</span>' : "") +
       (pg.status === "error" ? '<span class="badge error">အမှား</span>' : "") +
       (pg.status === "pending" || pg.status === "working"
         ? '<span class="badge pending">မပြီးသေး</span>' : "") +
-      '<button class="btn secondary small pv-rescan" type="button" data-num="' +
-        pg.num + '">🔁 ပြန် scan</button></div>';
+      '<button class="btn secondary small pv-rescan" type="button" data-key="' +
+        pg.key + '">🔁 ပြန် scan</button></div>';
     if (!pg.paras.length)
       html += '<p class="hint">— စာသား မရှိသေးပါ —</p>';
     pg.paras.forEach((para, i) => {
       if (para.warn) warnCount++;
       html += '<p class="pv-para' + (para.heading ? " pv-heading" : "") +
         (para.warn ? " pv-warn" : "") + '" contenteditable="true" ' +
-        'spellcheck="false" data-num="' + pg.num + '" data-para="' + i + '">' +
+        'spellcheck="false" data-key="' + pg.key + '" data-para="' + i + '">' +
         esc(para.text) + "</p>";
     });
     html += "</div>";
@@ -2157,7 +2385,7 @@ let previewSaveTimer = null;
 $("bookPreview").addEventListener("input", e => {
   const el = e.target.closest(".pv-para");
   if (!el) return;
-  const pg = state.pages.find(p => p.num === parseInt(el.dataset.num));
+  const pg = state.pages.find(p => pageKey(p) === el.dataset.key);
   if (!pg) return;
   pg.text = applyParagraphEdit(pg.text, parseInt(el.dataset.para), el.innerText);
   if (pg.corrected) pg.correctedText = pg.text;
@@ -2170,7 +2398,7 @@ $("bookPreview").addEventListener("input", e => {
 $("bookPreview").addEventListener("click", async e => {
   const btn = e.target.closest(".pv-rescan");
   if (!btn || state.running) return;
-  const idx = state.pages.findIndex(p => p.num === parseInt(btn.dataset.num));
+  const idx = state.pages.findIndex(p => pageKey(p) === btn.dataset.key);
   if (idx < 0) return;
   if (!state.kind) {
     setStatus("⚠️ ပြန် scan ဖို့ မူလ PDF/ပုံဖိုင်ကို အရင် ပြန်ရွေးပေးပါ။");
@@ -2178,7 +2406,7 @@ $("bookPreview").addEventListener("click", async e => {
   }
   if (!checkKeyAndModel()) return;
   state.current = idx;
-  log("🔁 စာမျက်နှာ " + state.pages[idx].num + " ကို Gemini နဲ့ ပြန် scan မယ်");
+  log("🔁 စာမျက်နှာ " + pageLabel(state.pages[idx]) + " ကို Gemini နဲ့ ပြန် scan မယ်");
   await runPages([state.pages[idx]], {forceGemini: true});
   renderPreview();
 });
@@ -2215,8 +2443,9 @@ function clearOriginalCache(){
   const img = $("pageImg");
   if (img) img.removeAttribute("src");
 }
-async function getOriginalImage(num){
-  if (!state.kind) return null;
+async function getOriginalImage(pg){
+  if (!state.kind || !pg) return null;
+  const num = pageKey(pg);
   if (originalCache.has(num)) {
     const url = originalCache.get(num);
     originalCache.delete(num); originalCache.set(num, url);  // mark recent
@@ -2225,7 +2454,7 @@ async function getOriginalImage(num){
   if (originalInflight.has(num)) return originalInflight.get(num);
   const kindAtStart = state.kind, fileAtStart = state.fileName;
   const promise = (async () => {
-    const canvas = await pageCanvas(num, ORIGINAL_RENDER_WIDTH);
+    const canvas = await logicalPageCanvas(pg, ORIGINAL_RENDER_WIDTH);
     return canvas.toDataURL("image/jpeg", 0.82);
   })();
   originalInflight.set(num, promise);
@@ -2268,7 +2497,7 @@ function zoomStep(zoom, dir){
 async function updateOriginalPanel(){
   const p = state.pages[state.current];
   $("pageCounter").textContent =
-    pageCounterText(state.current, state.pages.length, p ? p.num : null);
+    pageCounterText(state.current, state.pages.length, p ? pageLabel(p) : null);
   const img = $("pageImg"), ph = $("originalPlaceholder"),
         loading = $("originalLoading");
   if (!showOriginal || !p) {
@@ -2283,14 +2512,14 @@ async function updateOriginalPanel(){
   }
   ph.style.display = "none";
   const seq = ++originalSeq;
-  const cached = originalCache.has(p.num);
+  const cached = originalCache.has(pageKey(p));
   if (!cached) {
     loading.textContent = "⏳ မူရင်း စာမျက်နှာပုံ တင်နေပါတယ်…";
     loading.style.display = "block";
     img.style.opacity = img.getAttribute("src") ? ".35" : "0";
   }
   try {
-    const url = await getOriginalImage(p.num);
+    const url = await getOriginalImage(p);
     if (seq !== originalSeq || !isCurrent(p)) return;  // user moved on
     if (url) { img.src = url; img.style.display = "block"; }
     img.style.opacity = "1";
@@ -2299,7 +2528,7 @@ async function updateOriginalPanel(){
     // Pre-render the next page quietly so Next feels instant.
     const next = state.pages[state.current + 1];
     if (next && showOriginal)
-      setTimeout(() => { getOriginalImage(next.num).catch(() => {}); }, 350);
+      setTimeout(() => { getOriginalImage(next).catch(() => {}); }, 350);
   } catch (e) {
     if (seq !== originalSeq) return;
     img.style.opacity = "1";
@@ -2344,7 +2573,7 @@ function openLightbox(){
   const p = state.pages[state.current];
   $("lightboxImg").src = img.src;
   $("lightboxTitle").textContent = "📄 မူရင်း PDF စာမျက်နှာ" +
-    (p ? " — " + pageCounterText(state.current, state.pages.length, p.num) : "");
+    (p ? " — " + pageCounterText(state.current, state.pages.length, pageLabel(p)) : "");
   lightboxZoom.mode = "fit"; lightboxZoom.pct = 100;
   $("lightbox").classList.add("open");
   applyLightboxZoom();
@@ -2371,7 +2600,7 @@ function scrollPreviewToCurrent(){
   const p = state.pages[state.current];
   const box = $("bookPreview");
   if (!p || !box) return;
-  const sec = document.getElementById("pv-page-" + p.num);
+  const sec = document.getElementById("pv-page-" + pageKey(p));
   if (sec) box.scrollTop = Math.max(0, sec.offsetTop - box.offsetTop - 8);
 }
 applyOriginalVisibility();
@@ -2411,12 +2640,12 @@ $("toggleOriginalBtn").addEventListener("click", () => {
     p.correctedText = $("pageText").value;      // keep edits to corrected text
     p.text = p.originalText || p.text;
     p.corrected = false;
-    log("↩️ စာမျက်နှာ " + p.num + " — မူရင်း OCR စာသားကို ပြန်သုံးလိုက်ပြီ");
+    log("↩️ စာမျက်နှာ " + pageLabel(p) + " — မူရင်း OCR စာသားကို ပြန်သုံးလိုက်ပြီ");
   } else if (p.correctedText) {
     p.originalText = $("pageText").value;       // keep edits to original text
     p.text = p.correctedText;
     p.corrected = true;
-    log("✏️ စာမျက်နှာ " + p.num + " — ပြင်ထားတဲ့စာကို ပြန်သုံးလိုက်ပြီ");
+    log("✏️ စာမျက်နှာ " + pageLabel(p) + " — ပြင်ထားတဲ့စာကို ပြန်သုံးလိုက်ပြီ");
   }
   $("pageText").value = p.text || "";
   showBadge(p); saveProgress(); renderPageStatus();
@@ -2428,7 +2657,7 @@ function updatePageSelect(){
     const mark = p.status === "done" ? "✔" : p.status === "error" ? "✘" :
                  p.status === "working" ? "⏳" : "•";
     return '<option value="' + i + '"' + (i === state.current ? " selected" : "") +
-      ">စာမျက်နှာ " + p.num + " " + mark + "</option>";
+      ">စာမျက်နှာ " + pageLabel(p) + " " + mark + "</option>";
   }).join("");
 }
 async function showPage(i){
@@ -2477,7 +2706,7 @@ $("retryPage").addEventListener("click", async () => {
     return;
   }
   if (!checkKeyAndModel()) return;
-  log("🔁 စာမျက်နှာ " + p.num + " ကို Gemini နဲ့ ပြန် scan မယ်");
+  log("🔁 စာမျက်နှာ " + pageLabel(p) + " ကို Gemini နဲ့ ပြန် scan မယ်");
   await runPages([p], {forceGemini: true});
 });
 
@@ -3078,6 +3307,7 @@ async function saveProjectToFirebase(silent){
     settings: {
       useTextLayer: $("useTextLayer").checked,
       forceGemini: $("forceGemini").checked,
+      spreadMode: currentSpreadMode(),
       apology: $("apologyToggle").checked
     }
   };
