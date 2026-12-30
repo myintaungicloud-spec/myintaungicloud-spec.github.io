@@ -136,8 +136,8 @@
       <div>
         <label for="modelSelect">Model</label>
         <select id="modelSelect">
-          <option value="gemini-3.8-flash">gemini-3.8-flash (အကောင်းဆုံး)</option>
-          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (ပိုမြန်)</option>
+          <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (အမြန် — စာအုပ်ကြီးများအတွက် အကြံပြု)</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash (အရည်အသွေး အကောင်းဆုံး — နှေးနိုင်၊ server အလုပ်များတတ်)</option>
           <option value="custom">ကိုယ်တိုင် ရိုက်ထည့်ရန်…</option>
         </select>
       </div>
@@ -147,8 +147,27 @@
       </div>
     </div>
     <label class="check"><input type="checkbox" id="autoFallback" checked>
-      <span>model အလုပ်များရင် အမြန် model ကို အလိုအလျောက် ပြောင်းရန်
-      (Google server 503 ဖြစ်ရင် gemini-3.5-flash-lite နဲ့ ဆက်လုပ်ပေးမယ်)</span></label>
+      <span>model အလုပ်များရင် တခြား model ကို <b>ချက်ချင်း</b> အလိုအလျောက် ပြောင်းရန်
+      (Google server 503 ဖြစ်တာနဲ့ စောင့်မနေဘဲ တခြား model နဲ့ တန်းဆက်လုပ်ပေးမယ်)</span></label>
+    <div class="row">
+      <div>
+        <label for="batchSize">တစ်ခါပို့ရင် စာမျက်နှာ ဘယ်နှစ် မျက်နှာ (batch)</label>
+        <select id="batchSize">
+          <option value="1">၁ မျက်နှာ (နှေးတယ်)</option>
+          <option value="2">၂ မျက်နှာ</option>
+          <option value="4" selected>၄ မျက်နှာ (အကြံပြု — request ၄ ဆ သက်သာ)</option>
+          <option value="6">၆ မျက်နှာ (အမြန်ဆုံး)</option>
+        </select>
+      </div>
+      <div>
+        <label>စာအုပ်ကြီး မြန်မြန်ပြောင်းရန်</label>
+        <button class="btn small" id="fastPresetBtn" type="button">⚡ မြန်အောင် လုပ်ရန်</button>
+      </div>
+    </div>
+    <p class="hint">⚡ “မြန်အောင် လုပ်ရန်” နှိပ်ရင် အမြန် model (flash-lite) + ၄ မျက်နှာ batch
+      ပြောင်းပေးပြီး စာလုံးပေါင်း အလိုအလျောက် ပြင်တာကို ပိတ်ပေးမယ်
+      (စာလုံးပေါင်းကို OCR ပြီးမှ batch နဲ့ သီးသန့် ပြင်လို့ရတယ် — request အများကြီး သက်သာတယ်)။
+      စာမျက်နှာ ၂၀၀ ကျော် စာအုပ်တွေအတွက် ဒါကို အကြံပြုပါတယ်။</p>
     <p style="margin:14px 0 0">
       <button class="btn secondary small" id="testKeyBtn" type="button">key စမ်းရန်</button>
       <span id="testKeyResult"></span>
@@ -174,7 +193,9 @@
     <label class="check"><input type="checkbox" id="autoCorrect" checked>
       <span>✏️ OCR ပြီးရင် စာလုံးပေါင်း အလိုအလျောက် ပြင်ရန် (တခါတည်း ပြီးအောင်)
       — Gemini က OCR အမှားနဲ့ မြန်မာစာလုံးပေါင်း/ပုဒ်ဖြတ်ပုဒ်ရပ်ပဲ ပြင်ပေးမယ်၊
-      စာရေးဟန် မပြောင်းပါ။ စာမျက်နှာတိုင်းအတွက် Gemini request တစ်ခု အပိုကုန်မယ် (quota သတိထားပါ)</span></label>
+      စာရေးဟန် မပြောင်းပါ။ Batch လိုက် ပြင်တာမို့ request အနည်းငယ်ပဲ အပိုကုန်မယ်။
+      စာအုပ်ကြီးတွေမှာတော့ OCR အရင်ပြီးအောင် ဒါကိုပိတ်ထားတာ ပိုမြန်တယ် (⚡ ခလုတ်)</span></label>
+    <div id="estimateBox" class="note" style="margin-top:14px;display:none"></div>
     <p style="margin:16px 0 0;display:flex;gap:12px;flex-wrap:wrap">
       <button class="btn" id="convertBtn" type="button" disabled>▶ ပြောင်းရန် စတင်ပါ</button>
       <button class="btn danger" id="cancelBtn" type="button" style="display:none">ရပ်ရန်</button>
@@ -213,7 +234,7 @@
       <button class="btn secondary" id="correctBtn" type="button">✏️ စာလုံးပေါင်း ပြင်ရန်</button>
     </p>
     <p class="hint">“စာလုံးပေါင်း ပြင်ရန်” က OCR ပြီးသား စာမျက်နှာတွေကို Gemini နဲ့
-      စာလုံးပေါင်း စစ်ပြင်ပေးတာ — စာမျက်နှာတိုင်းအတွက် request တစ်ခု ကုန်မယ်။
+      batch လိုက် စာလုံးပေါင်း စစ်ပြင်ပေးတာ — request အနည်းငယ်ပဲ ကုန်မယ်။
       မူရင်း OCR စာသားကို သိမ်းထားပြီး စာမျက်နှာလိုက် ပြန်ပြောင်းသုံးလို့ရတယ်။</p>
     <div id="exportStatus" style="margin-top:10px"></div>
   </section>
@@ -285,7 +306,7 @@ service cloud.firestore {
   </section>
 
 </main>
-<footer>Books for you • PDF OCR Web App v0.5 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v0.6 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -331,6 +352,7 @@ const state = {
   fatal: null,
   parallelism: 2,
   throttled: false,
+  sessionModel: null,   // model that worked after a 503 switch (this run)
   activeControllers: new Set(),
   restoredFrom: null,
   firebaseProjectId: null
@@ -340,14 +362,24 @@ const state = {
 $("apiKey").value = localStorage.getItem("bfy_gemini_key") || "";
 $("apiKey").addEventListener("input", e =>
   localStorage.setItem("bfy_gemini_key", e.target.value.trim()));
-const savedModel = localStorage.getItem("bfy_model");
+let savedModel = localStorage.getItem("bfy_model");
+// v0.6 speed migration: gemini-3.8-flash is persistently overloaded (503s).
+// Anyone still on it from the old default gets moved to flash-lite once;
+// choices made after this are respected.
+if (!localStorage.getItem("bfy_speed_v6")) {
+  localStorage.setItem("bfy_speed_v6", "1");
+  if (savedModel === "gemini-3.8-flash") {
+    savedModel = "gemini-3.5-flash-lite";
+    localStorage.setItem("bfy_model", savedModel);
+  }
+}
 if (savedModel) $("modelSelect").value = savedModel;
 $("customModel").value = localStorage.getItem("bfy_custom_model") || "";
 function syncModelUI(){
   $("customModelWrap").style.display = $("modelSelect").value === "custom" ? "" : "none";
   localStorage.setItem("bfy_model", $("modelSelect").value);
 }
-$("modelSelect").addEventListener("change", syncModelUI); syncModelUI();
+$("modelSelect").addEventListener("change", () => { syncModelUI(); state.sessionModel = null; updateEstimate(); }); syncModelUI();
 $("customModel").addEventListener("input", e =>
   localStorage.setItem("bfy_custom_model", e.target.value.trim()));
 function currentModel(){
@@ -362,8 +394,40 @@ $("autoFallback").checked = localStorage.getItem("bfy_auto_fallback") !== "0";
 $("autoFallback").addEventListener("change", e =>
   localStorage.setItem("bfy_auto_fallback", e.target.checked ? "1" : "0"));
 $("autoCorrect").checked = localStorage.getItem("bfy_auto_correct") !== "0";
-$("autoCorrect").addEventListener("change", e =>
-  localStorage.setItem("bfy_auto_correct", e.target.checked ? "1" : "0"));
+$("autoCorrect").addEventListener("change", e => {
+  localStorage.setItem("bfy_auto_correct", e.target.checked ? "1" : "0");
+  localStorage.setItem("bfy_auto_correct_explicit", "1");
+  updateEstimate();
+});
+const savedBatch = parseInt(localStorage.getItem("bfy_batch_size"));
+if ([1,2,4,6].includes(savedBatch)) $("batchSize").value = String(savedBatch);
+$("batchSize").addEventListener("change", e => {
+  localStorage.setItem("bfy_batch_size", e.target.value);
+  updateEstimate();
+});
+function currentBatchSize(){
+  const n = parseInt($("batchSize").value);
+  return [1,2,4,6].includes(n) ? n : 4;
+}
+/* ⚡ Fast preset for big books: flash-lite + 4-page batches + no auto
+   spelling pass (that doubles requests; it can run later, also batched). */
+function applyFastPreset(){
+  $("modelSelect").value = "gemini-3.5-flash-lite"; syncModelUI();
+  $("batchSize").value = "4";
+  localStorage.setItem("bfy_batch_size", "4");
+  $("autoFallback").checked = true;
+  localStorage.setItem("bfy_auto_fallback", "1");
+  $("autoCorrect").checked = false;
+  localStorage.setItem("bfy_auto_correct", "0");
+  localStorage.setItem("bfy_auto_correct_explicit", "1");
+  state.sessionModel = null;
+  updateEstimate();
+  const msg = "⚡ မြန်တဲ့ setting ပြောင်းပြီးပြီ — flash-lite model + ၄ မျက်နှာ batch၊ " +
+    "စာလုံးပေါင်း အလိုအလျောက် ပြင်တာ ပိတ်ထားတယ် (OCR ပြီးမှ “စာလုံးပေါင်း ပြင်ရန်” " +
+    "ခလုတ်နဲ့ batch လိုက် ပြင်လို့ရတယ်)။ အခု “ပြောင်းရန် စတင်ပါ” နှိပ်ပါ။";
+  setStatus(msg); log(msg);
+}
+$("fastPresetBtn").addEventListener("click", applyFastPreset);
 
 // === PURE HELPERS START (unit-tested) ===
 /* "စာအုပ်အမည် - စာရေးသူ.pdf" -> {title, author}; plain name -> title only. */
@@ -507,6 +571,7 @@ $("fileInput").addEventListener("change", async e => {
     $("pageTo").value = state.totalPages; $("pageTo").max = state.totalPages;
     autoFillTitleAuthor();
     $("convertBtn").disabled = false;
+    updateEstimate();
     const saved = loadSavedProgress();
     if (saved && saved.fileName === state.fileName &&
         saved.totalPages === state.totalPages &&
@@ -614,6 +679,125 @@ function isGarbageText(t){
 }
 // === TEXT QUALITY END ===
 
+// === BATCH PURE START (unit-tested) ===
+/* Multiple pages per Gemini request, separated by ===PAGE n=== markers.
+   Cuts request count ~batchSize× — the main speed/quota fix for big books. */
+function pageMarker(num){ return "===PAGE " + num + "==="; }
+function batchOcrPrompt(nums){
+  return "You will receive " + nums.length + " scanned Myanmar book pages, " +
+    "each image preceded by a marker line like ===PAGE 12===. " +
+    "Transcribe ALL text on EACH page exactly as printed, in Myanmar Unicode. " +
+    "Preserve paragraph breaks (blank line between paragraphs) and dialogue. " +
+    "Keep chapter/section headings on their own line, separated by blank lines. " +
+    "Join words split across printed lines within a paragraph. Keep English " +
+    "words, names and numbers exactly as printed. Omit page numbers and " +
+    "running headers/footers. Do not translate, summarize, correct spelling, " +
+    "or add commentary/markdown. Output format: for each page, first a line " +
+    "containing exactly its marker (for example ===PAGE 12===), then that " +
+    "page's transcribed text. Include every marker exactly once, in order: " +
+    nums.map(pageMarker).join(", ") + ". Output nothing before the first marker.";
+}
+function buildBatchOcrBody(items){   // items: [{num, b64}]
+  const parts = [{text: batchOcrPrompt(items.map(i => i.num))}];
+  for (const it of items) {
+    parts.push({text: pageMarker(it.num)});
+    parts.push({inline_data: {mime_type: "image/jpeg", data: it.b64}});
+  }
+  return {contents: [{parts}], generationConfig: {temperature: 0}};
+}
+function batchCorrectPrompt(nums){
+  return "You are proofreading OCR output from Myanmar (Burmese) book pages. " +
+    "The input contains " + nums.length + " pages, each starting with a marker " +
+    "line like ===PAGE 12===. For EACH page fix ONLY: (1) OCR recognition " +
+    "errors, (2) Myanmar spelling errors, (3) punctuation/spacing errors " +
+    "(e.g. space before ။ or ၊, doubled ။). Do NOT rewrite the author's style. " +
+    "Do NOT modernize intentional old literary spellings (for example တယောက်, " +
+    "တခု, ဒါပေမယ့်) unless clearly an OCR error. Keep paragraph breaks, " +
+    "dialogue, and headings exactly as in the input. Keep English words, names " +
+    "and numbers. Do not add/remove content, do not translate. Output format: " +
+    "for each page, first a line containing exactly its marker, then the " +
+    "corrected Myanmar Unicode text. Include every marker exactly once, in " +
+    "order: " + nums.map(pageMarker).join(", ") +
+    ". Output nothing before the first marker, no commentary, no markdown.";
+}
+function buildBatchCorrectBody(pages){   // pages: [{num, text}]
+  const body = pages.map(pg => pageMarker(pg.num) + "\n" + String(pg.text || ""))
+    .join("\n\n");
+  return {
+    contents: [{parts: [{text: batchCorrectPrompt(pages.map(pg => pg.num)) +
+      "\n\nText to proofread:\n" + body}]}],
+    generationConfig: {temperature: 0}
+  };
+}
+/* Parse a marker-separated response. Tolerates extra commentary before the
+   first marker, markdown bold around markers, out-of-order pages.
+   Returns {texts: {num: text}, missing: [num,...]}. */
+function parseBatchResponse(raw, nums){
+  const texts = {};
+  const wanted = new Set(nums.map(Number));
+  const lines = String(raw || "").split(/\r?\n/);
+  const markerRe = /^\s*\**\s*===+\s*PAGE\s+(\d+)\s*===+\s*\**\s*$/i;
+  let cur = null, buf = [];
+  const flush = () => {
+    if (cur !== null && wanted.has(cur)) {
+      const t = buf.join("\n").trim();
+      if (t && !(cur in texts)) texts[cur] = t;   // first copy wins
+    }
+    buf = [];
+  };
+  for (const line of lines) {
+    const m = line.match(markerRe);
+    if (m) { flush(); cur = parseInt(m[1]); }
+    else if (cur !== null) buf.push(line);
+  }
+  flush();
+  return {texts, missing: nums.filter(n => !(Number(n) in texts))};
+}
+function estimateRequests(remainingPages, batchSize, autoCorrect){
+  const b = [1,2,4,6].includes(batchSize) ? batchSize : 4;
+  const ocr = Math.ceil(Math.max(0, remainingPages) / b);
+  const correction = autoCorrect ? ocr : 0;
+  return {ocr, correction, total: ocr + correction};
+}
+function chunkArray(list, size){
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+// === BATCH PURE END ===
+
+/* Pre-flight estimate so a 222-page book doesn't silently burn quota. */
+function updateEstimate(){
+  const box = $("estimateBox");
+  if (!box) return;
+  if (!state.kind) { box.style.display = "none"; return; }
+  let from = Math.max(1, parseInt($("pageFrom").value) || 1);
+  let to = Math.min(state.totalPages, parseInt($("pageTo").value) || state.totalPages);
+  if (to < from) [from, to] = [to, from];
+  const inRange = to - from + 1;
+  const alreadyDone = state.pages.filter(pg =>
+    pg.num >= from && pg.num <= to && pg.status === "done" && pg.text.trim()).length;
+  const remaining = Math.max(0, inRange - alreadyDone);
+  const est = estimateRequests(remaining, currentBatchSize(), $("autoCorrect").checked);
+  let msg = "📊 ခန့်မှန်းချက် — ပြောင်းရန် " + remaining + " မျက်နှာ" +
+    (alreadyDone ? " (ပြီးပြီး " + alreadyDone + " မျက်နှာ ချန်ထားတယ်)" : "") +
+    " • Gemini request အများဆုံး ~" + est.total + " ခု" +
+    " (OCR " + est.ocr + " ခု" +
+    (est.correction ? " + စာလုံးပေါင်း " + est.correction + " ခု" : "") +
+    ", " + currentBatchSize() + " မျက်နှာ batch)။" +
+    " Text ပါတဲ့ မျက်နှာတွေက request မကုန်လို့ တကယ်က ဒီထက် နည်းနိုင်တယ်။";
+  if (est.total > 150)
+    msg += " ⚠️ Request 150 ကျော်နေလို့ free quota တစ်ရက်စာ ကုန်သွားနိုင်တယ် —" +
+      " အပိုင်းလိုက် ခွဲပြောင်းပါ၊ ဒါမှမဟုတ် ⚡ မြန်အောင် လုပ်ရန် နှိပ်ပါ။" +
+      " Quota ကုန်သွားလည်း ပြီးထားတာတွေ သိမ်းထားပြီး နောက်နေ့ ဆက်လုပ်လို့ရတယ်" +
+      " (Firebase မှာလည်း သိမ်းလို့ရတယ်)။";
+  else if (remaining > 60 && $("autoCorrect").checked)
+    msg += " 💡 စာမျက်နှာ များလို့ စာလုံးပေါင်း အလိုအလျောက် ပြင်တာပိတ်ပြီး" +
+      " OCR အရင် ပြီးအောင် လုပ်တာ ပိုမြန်မယ် (⚡ ခလုတ်)။";
+  box.textContent = msg;
+  box.style.display = "";
+}
+
 // ---------- Gemini ----------
 function buildGeminiBody(jpegB64){
   return {
@@ -640,7 +824,7 @@ function burmeseHttpError(code, detail){
   if (code >= 500) return new GeminiError("Google server အမှား (" + code + ") — ပြန်ကြိုးစားနေပါတယ်…", code, false);
   return new GeminiError("Gemini အမှား (" + code + ") " + detail, code, false);
 }
-async function geminiOcrWithModel(jpegB64, model){
+async function geminiGenerateWithModel(body, model){
   const controller = new AbortController();
   state.activeControllers.add(controller);
   let res;
@@ -650,7 +834,7 @@ async function geminiOcrWithModel(jpegB64, model){
         encodeURIComponent(model) + ":generateContent",
       {method: "POST", signal: controller.signal,
        headers: {"Content-Type": "application/json", "x-goog-api-key": currentKey()},
-       body: JSON.stringify(buildGeminiBody(jpegB64))});
+       body: JSON.stringify(body)});
   } catch (e) {
     if (state.cancelled || e.name === "AbortError")
       throw new GeminiError("ရပ်လိုက်ပါပြီ", -1, false);
@@ -664,14 +848,24 @@ async function geminiOcrWithModel(jpegB64, model){
     throw burmeseHttpError(res.status, detail);
   }
   const text = parseGeminiText(data);
-  if (!text) throw new GeminiError("Gemini က စာသား ပြန်မပေးပါ — ဒီမျက်နှာ ပြန် scan ကြည့်ပါ။", 0, false);
+  if (!text) throw new GeminiError("Gemini က စာသား ပြန်မပေးပါ — ပြန် scan ကြည့်ပါ။", 0, false);
   return text;
+}
+async function geminiOcrWithModel(jpegB64, model){
+  return geminiGenerateWithModel(buildGeminiBody(jpegB64), model);
+}
+async function geminiBatchOcrWithModel(items, model){
+  return geminiGenerateWithModel(buildBatchOcrBody(items), model);
 }
 
 // === OCR RETRY LOGIC START (pure logic, unit-tested with mock fetch) ===
-const BACKOFF_BASE_MS = [5000, 15000, 30000, 60000];
-function backoffMs(retryIndex, rand){
-  const base = BACKOFF_BASE_MS[Math.min(retryIndex, BACKOFF_BASE_MS.length - 1)];
+/* 503 = model busy: short waits + instant model switch (below).
+   429 = quota: longer waits are the only cure. */
+const BACKOFF_503_MS = [2000, 5000, 10000, 20000];
+const BACKOFF_429_MS = [15000, 30000, 60000, 60000];
+function backoffMs(retryIndex, rand, code){
+  const ladder = code === 429 ? BACKOFF_429_MS : BACKOFF_503_MS;
+  const base = ladder[Math.min(retryIndex, ladder.length - 1)];
   const r = typeof rand === "function" ? rand() : Math.random();
   return base + Math.round(base * 0.2 * r);   // +0–20% jitter
 }
@@ -692,10 +886,11 @@ async function geminiOcrWithFallback(jpegB64, pageNum, opts){
   let lastErr = null;
   for (let mi = 0; mi < models.length; mi++) {
     const model = models[mi];
-    // With a fallback waiting, don't burn the full backoff ladder on a busy
-    // primary model: 3 tries (waits ~5s, ~15s), then switch. The last model
-    // in the chain gets the full ladder: 5 tries (waits ~5/15/30/60s).
-    const maxAttempts = (mi === 0 && fallback) ? 3 : 5;
+    // v0.6: a busy primary model is abandoned IMMEDIATELY on its first 503
+    // (no waiting ladder) — the other model usually answers at once.
+    // Primary gets at most 2 tries when a fallback exists; the last model
+    // in the chain gets the full ladder (5 tries).
+    const maxAttempts = (mi === 0 && fallback) ? 2 : 5;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       if (opts.isCancelled()) {
         const e = new Error("ရပ်လိုက်ပါပြီ"); e.code = -1; throw e;
@@ -706,14 +901,16 @@ async function geminiOcrWithFallback(jpegB64, pageNum, opts){
       } catch (e) {
         if (opts.isCancelled() || e.code === -1) throw e;
         lastErr = e;
-        if ((e.code === 429 || e.code === 503) && opts.onThrottle)
+        if (e.code === 429 && opts.onThrottle)
           opts.onThrottle(e, pageNum);
         if (!isRetryableCode(e.code)) {
           if (e.code === 404 && mi === 0 && fallback) break;  // try fallback model
           throw e;
         }
+        // Instant switch: first 503/5xx from the primary -> other model now.
+        if (e.code >= 500 && mi === 0 && fallback) break;
         if (attempt < maxAttempts) {
-          const waitMs = backoffMs(attempt - 1, opts.rand);
+          const waitMs = backoffMs(attempt - 1, opts.rand, e.code);
           const info = {pageNum, model, code: e.code, attempt: attempt + 1,
                         maxAttempts, waitMs};
           if (opts.onWait) opts.onWait(info);
@@ -755,7 +952,7 @@ function waitStatusText(info, secLeft){
 }
 function geminiRetryOpts(pageNum, callModel){
   return {
-    primaryModel: currentModel(),
+    primaryModel: state.sessionModel || currentModel(),
     autoFallback: $("autoFallback").checked,
     callModel,
     isCancelled: () => state.cancelled,
@@ -768,14 +965,18 @@ function geminiRetryOpts(pageNum, callModel){
     },
     onCountdown: (info, secLeft) => setStatus(waitStatusText(info, secLeft)),
     onSwitch: info => {
+      // Remember the working model for the rest of the run so every
+      // following batch doesn't waste a request on the busy model.
+      state.sessionModel = info.to;
       const msg = "🔀 စာမျက်နှာ " + info.pageNum + " — " + info.from +
-        " အလုပ်များနေလို့ အမြန် model " + info.to + " ကို အလိုအလျောက် ပြောင်းသုံးနေပါတယ်";
+        " အလုပ်များနေလို့ " + info.to + " ကို ချက်ချင်း ပြောင်းသုံးနေပါတယ်" +
+        " (နောက်စာမျက်နှာတွေလည်း ဒီ model နဲ့ပဲ ဆက်လုပ်မယ်)";
       setStatus(msg); log(msg);
     },
     onThrottle: () => {
       if (!state.throttled) {
         state.throttled = true; state.parallelism = 1;
-        log("🐢 Google server အလုပ်များနေလို့ တစ်မျက်နှာချင်းစီ ဖြည်းဖြည်းချင်း ဆက်လုပ်မယ်");
+        log("🐢 Quota limit ထိနေလို့ batch တစ်ခု ချင်းစီ ဖြည်းဖြည်း ဆက်လုပ်မယ်");
       }
     }
   };
@@ -783,6 +984,20 @@ function geminiRetryOpts(pageNum, callModel){
 async function geminiOcrRetry(jpegB64, pageNum){
   return geminiOcrWithFallback(jpegB64, pageNum,
     geminiRetryOpts(pageNum, (model, b64) => geminiOcrWithModel(b64, model)));
+}
+function pageRangeLabel(pages){
+  if (pages.length === 1) return String(pages[0].num);
+  return pages[0].num + "–" + pages[pages.length - 1].num;
+}
+async function geminiBatchOcrRetry(items, pages){
+  return geminiOcrWithFallback(items, pageRangeLabel(pages),
+    geminiRetryOpts(pageRangeLabel(pages),
+      (model, it) => geminiBatchOcrWithModel(it, model)));
+}
+async function geminiBatchCorrectRetry(pages){
+  return geminiOcrWithFallback(pages, pageRangeLabel(pages),
+    geminiRetryOpts(pageRangeLabel(pages),
+      (model, pgs) => geminiBatchCorrectWithModel(pgs, model)));
 }
 
 // === CORRECTION PURE START (unit-tested) ===
@@ -816,29 +1031,10 @@ function correctionSanityOk(original, corrected){
 // === CORRECTION PURE END ===
 
 async function geminiTextWithModel(text, model){
-  const controller = new AbortController();
-  state.activeControllers.add(controller);
-  let res;
-  try {
-    res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(model) + ":generateContent",
-      {method: "POST", signal: controller.signal,
-       headers: {"Content-Type": "application/json", "x-goog-api-key": currentKey()},
-       body: JSON.stringify(buildCorrectBody(text))});
-  } catch (e) {
-    if (state.cancelled || e.name === "AbortError")
-      throw new GeminiError("ရပ်လိုက်ပါပြီ", -1, false);
-    throw new GeminiError("Internet ဆက်သွယ်မရပါ — connection စစ်ပါ။", 0, false);
-  } finally {
-    state.activeControllers.delete(controller);
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok)
-    throw burmeseHttpError(res.status, (data.error && data.error.message) || "");
-  const out = parseGeminiText(data);
-  if (!out) throw new GeminiError("Gemini က ပြင်ထားတဲ့စာ ပြန်မပေးပါ။", 0, false);
-  return out;
+  return geminiGenerateWithModel(buildCorrectBody(text), model);
+}
+async function geminiBatchCorrectWithModel(pages, model){
+  return geminiGenerateWithModel(buildBatchCorrectBody(pages), model);
 }
 async function geminiCorrectRetry(text, pageNum){
   return geminiOcrWithFallback(text, pageNum,
@@ -848,43 +1044,84 @@ function correctablePages(list){
   return (list || state.pages).filter(pg =>
     pg.status === "done" && pg.text.trim() && !isGarbageText(pg.text) && !pg.corrected);
 }
-/* Correct the given pages in place. Original OCR text is kept on each page
-   (originalText) so corrections are reversible. Failures leave text as-is. */
+function applyCorrection(pg, correctedText, modelUsed, switched){
+  if (!correctionSanityOk(pg.text, correctedText)) return false;
+  if (!pg.originalText) pg.originalText = pg.text;
+  pg.correctedText = correctedText;
+  pg.text = correctedText;
+  pg.corrected = true;
+  log("✏️ စာမျက်နှာ " + pg.num + " — စာလုံးပေါင်း ပြင်ပြီးပြီ" +
+      (switched ? " (" + modelUsed + " နဲ့)" : ""));
+  return true;
+}
+async function correctOnePage(pg){
+  const result = await geminiCorrectRetry(pg.text, pg.num);
+  if (!applyCorrection(pg, result.text, result.modelUsed, result.switched))
+    throw new GeminiError("ပြင်ထားတဲ့စာက မူရင်းနဲ့ အရမ်းကွာနေလို့ မသုံးပါ", 0, false);
+}
+/* Correct pages in batches (one request per batch, marker-separated).
+   Pages missing from a batch response, or failing the sanity guard,
+   fall back to a single-page correction. Originals kept (reversible). */
 async function correctPages(list){
-  const queue = [...list];
+  const batches = chunkArray(list, currentBatchSize());
   let doneCount = 0, failCount = 0;
-  async function worker(id){
-    while (queue.length && !state.cancelled && !state.fatal) {
-      if (id >= state.parallelism) return;
-      const pg = queue.shift();
-      if (!pg.originalText) pg.originalText = pg.text;
-      try {
-        const result = await geminiCorrectRetry(pg.text, pg.num);
-        if (!correctionSanityOk(pg.text, result.text))
-          throw new GeminiError("ပြင်ထားတဲ့စာက မူရင်းနဲ့ အရမ်းကွာနေလို့ မသုံးပါ", 0, false);
-        pg.correctedText = result.text;
-        pg.text = result.text;
-        pg.corrected = true;
-        doneCount++;
-        log("✏️ စာမျက်နှာ " + pg.num + " — စာလုံးပေါင်း ပြင်ပြီးပြီ" +
-            (result.switched ? " (" + result.modelUsed + " နဲ့)" : ""));
-      } catch (e) {
+  const notePage = pg => {
+    if (isCurrent(pg)) { showBadge(pg); $("pageText").value = pg.text || ""; }
+    saveProgress();
+    const finished = doneCount + failCount;
+    $("progressBar").style.width =
+      Math.round(finished / Math.max(1, list.length) * 100) + "%";
+    if (!state.cancelled)
+      setStatus("✏️ စာလုံးပေါင်း ပြင်နေပါတယ်… " + finished + " / " + list.length + " မျက်နှာ");
+  };
+  async function correctBatch(pages){
+    if (pages.length === 1) { await correctOnePage(pages[0]); return; }
+    let parsed = null, result = null;
+    try {
+      result = await geminiBatchCorrectRetry(pages);
+      parsed = parseBatchResponse(result.text, pages.map(pg => pg.num));
+    } catch (e) {
+      if (state.cancelled || e.code === -1 || e.fatal) throw e;
+      log("⚠️ စာမျက်နှာ " + pageRangeLabel(pages) + " batch ပြင်မရပါ (" +
+          e.message + ") — တစ်မျက်နှာချင်း ပြန်ကြိုးစားမယ်");
+    }
+    for (const pg of pages) {
+      if (state.cancelled || state.fatal) return;
+      const t = parsed && parsed.texts[pg.num];
+      if (t && applyCorrection(pg, t, result.modelUsed, result.switched)) {
+        doneCount++; notePage(pg); continue;
+      }
+      // missing / sanity-failed page: single-page fallback
+      try { await correctOnePage(pg); doneCount++; }
+      catch (e) {
         if (state.cancelled || e.code === -1) {
           log("⏹ စာမျက်နှာ " + pg.num + " — ရပ်လိုက်လို့ စာလုံးပေါင်း မပြင်ရသေးပါ (မူရင်းအတိုင်း ရှိတယ်)");
+          notePage(pg); return;
+        }
+        failCount++;
+        log("✘ စာမျက်နှာ " + pg.num + " — စာလုံးပေါင်း ပြင်မရပါ: " + e.message +
+            " (မူရင်းစာ အတိုင်းပဲ ထားထားတယ်)");
+        if (e.fatal && !state.fatal) state.fatal = e;
+      }
+      notePage(pg);
+    }
+  }
+  async function worker(id){
+    while (batches.length && !state.cancelled && !state.fatal) {
+      if (id >= state.parallelism) return;
+      const pages = batches.shift();
+      try {
+        await correctBatch(pages);
+      } catch (e) {
+        if (state.cancelled || e.code === -1) {
+          log("⏹ စာမျက်နှာ " + pageRangeLabel(pages) + " — ရပ်လိုက်လို့ စာလုံးပေါင်း မပြင်ရသေးပါ");
         } else {
-          failCount++;
-          log("✘ စာမျက်နှာ " + pg.num + " — စာလုံးပေါင်း ပြင်မရပါ: " + e.message +
-              " (မူရင်းစာ အတိုင်းပဲ ထားထားတယ်)");
+          failCount += pages.length;
+          log("✘ စာမျက်နှာ " + pageRangeLabel(pages) + " — စာလုံးပေါင်း ပြင်မရပါ: " + e.message);
           if (e.fatal && !state.fatal) state.fatal = e;
+          pages.forEach(notePage);
         }
       }
-      if (isCurrent(pg)) { showBadge(pg); $("pageText").value = pg.text || ""; }
-      saveProgress();
-      const finished = doneCount + failCount;
-      $("progressBar").style.width =
-        Math.round(finished / Math.max(1, list.length) * 100) + "%";
-      if (!state.cancelled)
-        setStatus("✏️ စာလုံးပေါင်း ပြင်နေပါတယ်… " + finished + " / " + list.length + " မျက်နှာ");
     }
   }
   await Promise.all([worker(0), worker(1)]);
@@ -1046,71 +1283,158 @@ function updateRetryFailedBtn(){
   if (n) btn.textContent = "မအောင်မြင်တဲ့ စာမျက်နှာများ ပြန် scan ရန် (" + n + " မျက်နှာ)";
 }
 
-async function processPage(pg, opts){
+/* Decide a page's path. Returns true if it needs Gemini OCR.
+   Text-layer pages with real Myanmar/English text finish here, free. */
+async function classifyPage(pg, opts){
+  const forceGemini = (opts && opts.forceGemini) || $("forceGemini").checked;
+  if (!forceGemini && $("useTextLayer").checked && state.kind === "pdf") {
+    let t = "";
+    try { t = await pageTextLayer(pg.num); } catch (e) { t = ""; }
+    if (textQualityOk(t)) {
+      pg.text = t; pg.originalText = t; pg.correctedText = ""; pg.corrected = false;
+      pg.source = "text"; pg.status = "done"; pg.error = "";
+      log("✔ စာမျက်နှာ " + pg.num + " — PDF text တိုက်ရိုက်ယူပြီး");
+      return false;
+    }
+    if (t && t.trim().length >= 60)
+      log("⚠️ စာမျက်နှာ " + pg.num + " — PDF text က Zawgyi/အမှိုက်စာ ဖြစ်နေလို့ Gemini နဲ့ scan မယ်");
+  }
+  return true;
+}
+function finishOcrPage(pg, text, modelUsed, switched){
+  pg.text = text; pg.originalText = text;
+  pg.correctedText = ""; pg.corrected = false;
+  pg.source = "gemini"; pg.status = "done"; pg.error = "";
+  log("✔ စာမျက်နှာ " + pg.num + " — Gemini scan ပြီးပြီ" +
+      (switched ? " (" + modelUsed + " နဲ့)" : ""));
+}
+function failOcrPage(pg, e){
+  if (state.cancelled || e.code === -1) {
+    pg.status = pg.text.trim() ? "done" : "pending"; pg.error = "";
+    log("⏹ စာမျက်နှာ " + pg.num + " — ရပ်လိုက်လို့ ကျန်ခဲ့တယ်");
+  } else {
+    pg.status = "error"; pg.error = e.message;
+    log("✘ စာမျက်နှာ " + pg.num + " — " + e.message);
+    if (e.fatal && !state.fatal) state.fatal = e;
+  }
+}
+async function ocrOnePage(pg){
   pg.status = "working"; updatePageSelect(); if (isCurrent(pg)) showBadge(pg);
   try {
-    const forceGemini = (opts && opts.forceGemini) || $("forceGemini").checked;
-    if (!forceGemini && $("useTextLayer").checked && state.kind === "pdf") {
-      const t = await pageTextLayer(pg.num);
-      if (textQualityOk(t)) {
-        pg.text = t; pg.originalText = t; pg.correctedText = ""; pg.corrected = false;
-        pg.source = "text"; pg.status = "done"; pg.error = "";
-        log("✔ စာမျက်နှာ " + pg.num + " — PDF text တိုက်ရိုက်ယူပြီး");
-        return;
-      }
-      if (t && t.trim().length >= 60)
-        log("⚠️ စာမျက်နှာ " + pg.num + " — PDF text က Zawgyi/အမှိုက်စာ ဖြစ်နေလို့ Gemini နဲ့ scan မယ်");
-    }
     if (state.cancelled) { pg.status = "pending"; return; }
     const canvas = await pageCanvas(pg.num, 2200);
     const b64 = canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
     const result = await geminiOcrRetry(b64, pg.num);
-    pg.text = result.text; pg.originalText = result.text;
-    pg.correctedText = ""; pg.corrected = false;
-    pg.source = "gemini"; pg.status = "done"; pg.error = "";
-    log("✔ စာမျက်နှာ " + pg.num + " — Gemini scan ပြီးပြီ" +
-        (result.switched ? " (" + result.modelUsed + " နဲ့)" : ""));
-  } catch (e) {
-    if (state.cancelled || e.code === -1) {
-      pg.status = pg.text.trim() ? "done" : "pending"; pg.error = "";
-      log("⏹ စာမျက်နှာ " + pg.num + " — ရပ်လိုက်လို့ ကျန်ခဲ့တယ်");
-    } else {
-      pg.status = "error"; pg.error = e.message;
-      log("✘ စာမျက်နှာ " + pg.num + " — " + e.message);
-      if (e.fatal && !state.fatal) state.fatal = e;
-    }
-  } finally {
+    finishOcrPage(pg, result.text, result.modelUsed, result.switched);
+  } catch (e) { failOcrPage(pg, e); }
+  finally {
     updatePageSelect();
     if (isCurrent(pg)) { showBadge(pg); $("pageText").value = pg.text || ""; }
     saveProgress();
   }
 }
+/* One Gemini request for a whole batch of pages. Pages missing from the
+   response (or a failed batch request) fall back to single-page OCR. */
+async function ocrBatch(pages, onPageDone){
+  if (pages.length === 1) { await ocrOnePage(pages[0]); onPageDone(); return; }
+  pages.forEach(pg => { pg.status = "working"; });
+  updatePageSelect();
+  let parsed = null, result = null;
+  try {
+    const items = [];
+    for (const pg of pages) {
+      if (state.cancelled) { pg.status = "pending"; onPageDone(); continue; }
+      const canvas = await pageCanvas(pg.num, 1900);
+      items.push({num: pg.num,
+                  b64: canvas.toDataURL("image/jpeg", 0.8).split(",")[1]});
+    }
+    if (items.length) {
+      log("📦 စာမျက်နှာ " + pageRangeLabel(pages) + " — " + items.length +
+          " မျက်နှာကို request တစ်ခုတည်းနဲ့ scan နေပါတယ်…");
+      result = await geminiBatchOcrRetry(items, pages);
+      parsed = parseBatchResponse(result.text, pages.map(pg => pg.num));
+    }
+  } catch (e) {
+    if (state.cancelled || e.code === -1 || e.fatal) {
+      pages.forEach(pg => { if (pg.status === "working") { failOcrPage(pg, e); onPageDone(); } });
+      updatePageSelect(); saveProgress();
+      return;
+    }
+    log("⚠️ စာမျက်နှာ " + pageRangeLabel(pages) + " batch scan မရပါ (" +
+        e.message + ") — တစ်မျက်နှာချင်း ပြန်ကြိုးစားမယ်");
+  }
+  for (const pg of pages) {
+    if (pg.status !== "working") continue;   // already counted (cancelled)
+    const t = parsed && parsed.texts[pg.num];
+    if (t) {
+      finishOcrPage(pg, t, result.modelUsed, result.switched);
+      onPageDone();
+    } else if (state.cancelled || state.fatal) {
+      pg.status = pg.text.trim() ? "done" : "pending";
+      onPageDone();
+    } else {
+      log("↪️ စာမျက်နှာ " + pg.num + " — batch မှာ မပါလာလို့ သီးသန့် ပြန် scan မယ်");
+      await ocrOnePage(pg);
+      onPageDone();
+    }
+  }
+  updatePageSelect();
+  const cur = state.pages[state.current];
+  if (cur && pages.includes(cur)) { showBadge(cur); $("pageText").value = cur.text || ""; }
+  saveProgress();
+}
 
-/* Run OCR over the given pages only; completed pages elsewhere are untouched. */
+/* Run OCR over the given pages only; completed pages elsewhere are untouched.
+   Text-layer pages finish locally; scanned pages go to Gemini in batches. */
 async function runPages(list, opts){
   state.cancelled = false; state.fatal = null; state.running = true;
-  state.parallelism = 2; state.throttled = false;
+  state.parallelism = 2; state.throttled = false; state.sessionModel = null;
   $("convertBtn").disabled = true; $("cancelBtn").style.display = "";
   $("retryFailedBtn").style.display = "none";
   $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
   $("reviewCard").style.display = "block";
-  updatePageSelect();
+  updatePageSelect(); updateEstimate();
   let doneInRun = 0;
-  const queue = [...list];
+  const onPageDone = () => {
+    doneInRun++;
+    $("progressBar").style.width =
+      Math.round(doneInRun / Math.max(1, list.length) * 100) + "%";
+    if (!state.cancelled)
+      setStatus("လုပ်နေပါတယ်… ဒီအသုတ်မှာ " + doneInRun + " / " + list.length +
+                " မျက်နှာ • " + countsText());
+  };
+  // Phase 1: local text-layer classification (fast, no quota).
+  const needGemini = [];
+  const classifyQueue = [...list];
+  async function classifyWorker(){
+    while (classifyQueue.length && !state.cancelled && !state.fatal) {
+      const pg = classifyQueue.shift();
+      pg.status = "working";
+      const needs = await classifyPage(pg, opts);
+      if (needs) needGemini.push(pg);
+      else { onPageDone(); updatePageSelect(); saveProgress(); }
+    }
+  }
+  await Promise.all([classifyWorker(), classifyWorker(),
+                     classifyWorker(), classifyWorker()]);
+  needGemini.sort((a, b) => a.num - b.num);
+  if (needGemini.length && !state.cancelled && !state.fatal)
+    log("🤖 Gemini scan လိုတဲ့ စာမျက်နှာ " + needGemini.length + " မျက်နှာ — " +
+        currentBatchSize() + " မျက်နှာ batch နဲ့ request ~" +
+        Math.ceil(needGemini.length / currentBatchSize()) + " ခုပဲ ကုန်မယ်");
+  // Phase 2: batched Gemini OCR, 2 batches in parallel (1 if quota-hit).
+  const batches = chunkArray(needGemini, currentBatchSize());
   async function worker(id){
-    while (queue.length && !state.cancelled && !state.fatal) {
-      if (id >= state.parallelism) return;   // throttled down to 1 at a time
-      const pg = queue.shift();
-      await processPage(pg, opts);
-      doneInRun++;
-      $("progressBar").style.width =
-        Math.round(doneInRun / Math.max(1, list.length) * 100) + "%";
-      if (!state.cancelled)
-        setStatus("လုပ်နေပါတယ်… ဒီအသုတ်မှာ " + doneInRun + " / " + list.length +
-                  " မျက်နှာ • " + countsText());
+    while (batches.length && !state.cancelled && !state.fatal) {
+      if (id >= state.parallelism) return;   // throttled down on 429
+      const pages = batches.shift();
+      await ocrBatch(pages, onPageDone);
     }
   }
   await Promise.all([worker(0), worker(1)]);
+  // Pages never reached because of cancel/fatal go back to pending.
+  for (const pg of list)
+    if (pg.status === "working") pg.status = pg.text.trim() ? "done" : "pending";
   let correctedNote = "";
   if ($("autoCorrect").checked && !state.cancelled && !state.fatal) {
     const toCorrect = correctablePages(list);
@@ -1143,6 +1467,7 @@ async function runPages(list, opts){
   if (c.done) $("exportCard").style.display = "block";
   updatePageSelect(); showPage(state.current); updateRetryFailedBtn();
   saveProgress();
+  updateEstimate();
   maybeAutoSaveFirebase();
 }
 function checkKeyAndModel(){
@@ -1319,9 +1644,10 @@ $("pageText").addEventListener("input", e => {
 ["bookTitle","bookAuthor","pageFrom","pageTo"].forEach(id =>
   $(id).addEventListener("input", () => {
     clearTimeout(saveTimer); saveTimer = setTimeout(saveProgress, 500);
+    updateEstimate();
   }));
 ["useTextLayer","forceGemini","apologyToggle"].forEach(id =>
-  $(id).addEventListener("change", saveProgress));
+  $(id).addEventListener("change", () => { saveProgress(); updateEstimate(); }));
 $("retryPage").addEventListener("click", async () => {
   const p = state.pages[state.current];
   if (!p || state.running) return;
