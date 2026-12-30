@@ -5,11 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Books for you — PDF OCR (EPUB / DOCX)</title>
 <meta name="description" content="မြန်မာ scan PDF တွေကို Gemini AI OCR နဲ့ EPUB / DOCX ပြောင်းပေးတဲ့ web app">
+<script>
+/* Dark mode: saved choice wins, else follow the device. Runs before paint. */
+(function(){
+  var saved = null;
+  try { saved = localStorage.getItem("bfy_theme"); } catch(e){}
+  var dark = saved ? saved === "dark"
+    : (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+})();
+</script>
 <style>
   :root{
     --orange:#f59a00; --orange-dark:#d97f00; --cream:#fff8ee; --ink:#2b2118;
     --muted:#6e5d4f; --red:#F01423; --card:#ffffff; --border:#f0ddc0;
-    --ok:#1a7f37; --err:#c0392b;
+    --ok:#1a7f37; --err:#c0392b; --heading:#5a2d0c; --input:#fffdf8;
+    --note:#fff3d6; --note-border:#f5d78a; --pick:#fffaf0; --track:#f3e5cd;
+    --preview-bg:#fffdf8; --warn-bg:#fdecea;
+  }
+  html[data-theme="dark"]{
+    --cream:#171310; --ink:#f3e9dc; --muted:#c9b8a6; --card:#241c16;
+    --border:#4a3826; --heading:#ffb84d; --input:#1d1712;
+    --note:#33270f; --note-border:#6b5410; --pick:#241c16; --track:#3a2c1e;
+    --preview-bg:#1d1712; --warn-bg:#3d1a16; --orange-dark:#ffb84d;
+    --ok:#4ade80; --err:#f87171;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--cream);color:var(--ink);
@@ -21,14 +40,14 @@
   header img{width:52px;height:auto;border-radius:10px;background:#fff;padding:2px}
   header h1{font-size:1.25rem;margin:0;line-height:1.4}
   header p{margin:0;font-size:.9rem;opacity:.95}
-  main{max-width:900px;margin:0 auto;padding:16px 14px 60px}
+  main{max-width:900px;margin:0 auto;padding:16px 14px 110px}
   .card{background:var(--card);border:1px solid var(--border);border-radius:16px;
     padding:18px;margin:16px 0;box-shadow:0 2px 8px rgba(120,72,0,.06)}
-  .card h2{margin:0 0 12px;font-size:1.1rem;color:#5a2d0c}
+  .card h2{margin:0 0 12px;font-size:1.1rem;color:var(--heading)}
   label{display:block;font-weight:600;margin:12px 0 4px}
   input[type=text],input[type=password],input[type=number],select,textarea{
     width:100%;padding:11px 12px;border:1.5px solid var(--border);border-radius:10px;
-    font:inherit;background:#fffdf8;color:var(--ink)}
+    font:inherit;background:var(--input);color:var(--ink)}
   input:focus,select:focus,textarea:focus{outline:2px solid var(--orange);border-color:var(--orange)}
   .row{display:flex;gap:12px;flex-wrap:wrap}
   .row>div{flex:1;min-width:130px}
@@ -41,13 +60,13 @@
   .btn.danger{background:var(--err);box-shadow:none}
   .btn.small{padding:8px 16px;font-size:.95rem}
   .hint{color:var(--muted);font-size:.92rem}
-  .note{background:#fff3d6;border:1px solid #f5d78a;border-radius:10px;padding:10px 14px;font-size:.95rem}
+  .note{background:var(--note);border:1px solid var(--note-border);border-radius:10px;padding:10px 14px;font-size:.95rem}
   .filepick{border:2.5px dashed var(--orange);border-radius:14px;padding:22px;text-align:center;
-    background:#fffaf0;cursor:pointer}
-  .filepick:hover{background:#fff3d6}
-  .filepick .big{font-size:1.15rem;font-weight:700;color:#5a2d0c}
+    background:var(--pick);cursor:pointer}
+  .filepick:hover{background:var(--note)}
+  .filepick .big{font-size:1.15rem;font-weight:700;color:var(--heading)}
   #fileInfo{margin-top:10px;font-weight:600}
-  .progresswrap{background:#f3e5cd;border-radius:99px;height:22px;overflow:hidden;margin:12px 0 6px;display:none}
+  .progresswrap{background:var(--track);border-radius:99px;height:22px;overflow:hidden;margin:12px 0 6px;display:none}
   #progressBar{background:linear-gradient(90deg,#f59a00,#f97316);height:100%;width:0%;
     transition:width .3s;border-radius:99px}
   #statusText{font-weight:600;min-height:1.7em}
@@ -59,7 +78,7 @@
   #reviewCard{display:none}
   .reviewgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
   @media(max-width:700px){.reviewgrid{grid-template-columns:1fr}}
-  #pageImg{width:100%;border:1px solid var(--border);border-radius:10px;background:#fff}
+  #pageImg{width:100%;border:1px solid var(--border);border-radius:10px;background:var(--card)}
   #pageText{min-height:420px;font-size:1.02rem;line-height:1.9}
   .pagenav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
   .pagenav select{width:auto;flex:1;min-width:160px}
@@ -67,18 +86,57 @@
   .badge.gemini{background:#e8f0fe;color:#1a56db}
   .badge.text{background:#e6f4ea;color:var(--ok)}
   .badge.error{background:#fdecea;color:var(--err)}
-  .badge.pending{background:#f3e5cd;color:var(--muted)}
+  .badge.pending{background:var(--track);color:var(--muted)}
   .badge.corrected{background:#fff3d6;color:#b45309}
   .project-item{display:flex;gap:10px;align-items:center;flex-wrap:wrap;
-    border:1px solid var(--border);border-radius:12px;padding:12px;margin:10px 0;background:#fffdf8}
+    border:1px solid var(--border);border-radius:12px;padding:12px;margin:10px 0;background:var(--input)}
   .project-item .meta{flex:1;min-width:180px}
   details{margin-top:14px}
-  summary{cursor:pointer;font-weight:700;color:#5a2d0c}
+  summary{cursor:pointer;font-weight:700;color:var(--heading);padding:6px 0}
   pre.rules{background:#2b2118;color:#fff8ee;border-radius:10px;padding:14px;overflow:auto;
     font-size:.82rem;line-height:1.5;white-space:pre-wrap}
   #fbConfig{min-height:110px;font-family:ui-monospace,monospace;font-size:.85rem}
   footer{text-align:center;color:var(--muted);font-size:.9rem;padding:10px}
   a{color:var(--orange-dark)}
+  /* header theme toggle + step flow */
+  #themeToggle{margin-left:auto;background:rgba(255,255,255,.2);color:#fff;border:0;
+    width:48px;height:48px;border-radius:50%;font-size:1.4rem;cursor:pointer;flex:none}
+  .steps{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;
+    padding:12px 10px 2px;font-weight:700;font-size:.95rem}
+  .steps span{background:var(--card);border:1.5px solid var(--border);
+    border-radius:99px;padding:5px 14px;color:var(--heading)}
+  .steps i{align-self:center;color:var(--muted);font-style:normal}
+  /* preview */
+  .viewtoggle{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .viewtoggle .btn[aria-pressed="true"]{background:var(--orange);color:#fff}
+  #bookPreview{background:var(--preview-bg);border:1px solid var(--border);
+    border-radius:14px;padding:26px 22px;max-height:75vh;overflow:auto;
+    font-family:"Noto Serif Myanmar","Myanmar Text","Padauk",serif}
+  #bookPreview .pv-title{text-align:center;padding:30px 0 10px}
+  #bookPreview .pv-title h3{font-size:1.6rem;color:var(--red);margin:0 0 8px}
+  #bookPreview .pv-title p{color:var(--muted);margin:0}
+  #bookPreview .pv-apology{border:2px solid var(--red);border-radius:12px;
+    padding:16px;margin:22px 0;font-size:.95rem}
+  #bookPreview .pv-apology h4{text-align:center;color:var(--red);margin:0 0 10px}
+  #bookPreview .pv-page{border-top:1.5px dashed var(--border);margin-top:22px;padding-top:8px}
+  #bookPreview .pv-pagehead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+    font-family:"Myanmar Text",sans-serif;font-size:.85rem;color:var(--muted);margin-bottom:6px}
+  #bookPreview p.pv-para{text-align:justify;text-indent:1.5em;margin:0 0 .9em;
+    line-height:1.95;border-radius:8px;padding:2px 6px}
+  #bookPreview p.pv-para:focus{outline:2px solid var(--orange);background:var(--note)}
+  #bookPreview p.pv-heading{text-align:center;font-weight:700;color:var(--heading);
+    text-indent:0;font-size:1.15rem;margin:1.2em 0 .8em}
+  #bookPreview p.pv-warn{background:var(--warn-bg);box-shadow:inset 3px 0 0 var(--err)}
+  /* sticky export bar */
+  #exportBar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:none;
+    background:var(--card);border-top:2px solid var(--orange);
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    box-shadow:0 -3px 14px rgba(0,0,0,.18)}
+  #exportBar .inner{max-width:900px;margin:0 auto;display:flex;gap:10px;
+    align-items:center;flex-wrap:wrap}
+  #exportBar .btn{flex:1;min-width:150px;padding:15px 10px;font-size:1.08rem}
+  #exportSummary{font-weight:700;color:var(--heading);font-size:.92rem}
+  @media(max-width:560px){#exportSummary{width:100%;text-align:center}}
 </style>
 </head>
 <body>
@@ -88,7 +146,12 @@
     <h1>Books for you — PDF OCR</h1>
     <p>မြန်မာ scan PDF → EPUB / DOCX (Gemini AI)</p>
   </div>
+  <button id="themeToggle" type="button" aria-label="Dark mode ပြောင်းရန်">🌙</button>
 </header>
+<nav class="steps" aria-label="အဆင့်များ">
+  <span>၁။ ဖိုင်ရွေး</span><i>→</i><span>၂။ Scan</span><i>→</i>
+  <span>၃။ Preview / ပြင်</span><i>→</i><span>၄။ DOCX / EPUB ထုတ်</span>
+</nav>
 <main>
 
   <section class="card" id="restoreCard" style="display:none;background:#fff3d6">
@@ -101,7 +164,7 @@
   </section>
 
   <section class="card">
-    <h2>၁။ PDF / ပုံ ရွေးရန်</h2>
+    <h2>၁။ ဖိုင်ရွေးရန်</h2>
     <div class="filepick" id="filePick">
       <div class="big">📄 PDF သို့မဟုတ် ပုံ ရွေးရန် နှိပ်ပါ</div>
       <div class="hint">Scan PDF၊ text PDF၊ JPG/PNG ပုံများ (အများကြီး ရွေးလို့ရတယ်)</div>
@@ -127,11 +190,13 @@
   </section>
 
   <section class="card">
-    <h2>၂။ Gemini API key</h2>
+    <h2>၂။ Scan လုပ်ရန်</h2>
     <label for="apiKey">API key (ဒီ browser ထဲမှာပဲ သိမ်းထားတယ်)</label>
     <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off">
     <p class="hint">Free key ရယူရန် — <a href="https://aistudio.google.com" target="_blank" rel="noopener">aistudio.google.com</a>
       မှာ Google account နဲ့ ဝင်ပြီး <b>“Get API key” → “Create API key”</b> နှိပ်ပါ။ ပိုက်ဆံမကုန်ပါ၊ card မလိုပါ။</p>
+    <details id="advancedSettings">
+      <summary>⚙️ အဆင့်မြင့် setting (model / batch) — မလိုရင် မဖွင့်ပါနဲ့</summary>
     <div class="row">
       <div>
         <label for="modelSelect">Model</label>
@@ -168,6 +233,7 @@
       ပြောင်းပေးပြီး စာလုံးပေါင်း အလိုအလျောက် ပြင်တာကို ပိတ်ပေးမယ်
       (စာလုံးပေါင်းကို OCR ပြီးမှ batch နဲ့ သီးသန့် ပြင်လို့ရတယ် — request အများကြီး သက်သာတယ်)။
       စာမျက်နှာ ၂၀၀ ကျော် စာအုပ်တွေအတွက် ဒါကို အကြံပြုပါတယ်။</p>
+    </details>
     <p style="margin:14px 0 0">
       <button class="btn secondary small" id="testKeyBtn" type="button">key စမ်းရန်</button>
       <span id="testKeyResult"></span>
@@ -177,7 +243,7 @@
   </section>
 
   <section class="card">
-    <h2>၃။ စာအုပ်အချက်အလက် နှင့် ပြောင်းရန်</h2>
+    <h2>၃။ စာအုပ်အမည် နှင့် စတင်ရန်</h2>
     <div class="row">
       <div>
         <label for="bookTitle">စာအုပ်အမည်</label>
@@ -203,11 +269,24 @@
     </p>
     <div class="progresswrap" id="progressWrap"><div id="progressBar"></div></div>
     <div id="statusText"></div>
-    <div id="log"></div>
+    <details><summary>အသေးစိတ် မှတ်တမ်း (log)</summary><div id="log"></div></details>
   </section>
 
   <section class="card" id="reviewCard">
-    <h2>၄။ စစ်ဆေး / ပြင်ဆင်ရန်</h2>
+    <h2>၄။ Preview ကြည့် / အမှားပြင်ရန်</h2>
+    <div class="viewtoggle">
+      <button class="btn secondary" id="previewViewBtn" type="button" aria-pressed="true">👁 Preview ကြည့်ရန်</button>
+      <button class="btn secondary" id="editViewBtn" type="button" aria-pressed="false">✏️ စာမျက်နှာလိုက် ပြင်ရန်</button>
+      <button class="btn" id="correctAllBtn" type="button">✏️ စာလုံးပေါင်း အကုန်ပြင်ရန်</button>
+    </div>
+    <div id="previewWrap">
+      <p class="hint" id="previewHint">စာအုပ်အဖြစ် ထွက်လာမယ့်ပုံစံကို ပြထားတယ်။
+        စာပိုဒ်တစ်ခုခုကို <b>နှိပ်ပြီး တန်းပြင်</b>လို့ရတယ် — ပြင်တာတွေ အလိုအလျောက် သိမ်းပေးမယ်။
+        အနီရောင် မှတ်ထားတဲ့နေရာတွေက အမှားဖြစ်နိုင်လို့ စစ်ကြည့်ပါ။</p>
+      <div id="previewWarn" class="note" style="display:none;margin-bottom:10px"></div>
+      <div id="bookPreview"></div>
+    </div>
+    <div id="editWrap" style="display:none">
     <div class="pagenav">
       <button class="btn secondary small" id="prevPage" type="button">◀ အရင်</button>
       <select id="pageSelect"></select>
@@ -221,10 +300,11 @@
       <div><img id="pageImg" alt="စာမျက်နှာပုံ"></div>
       <div><textarea id="pageText" placeholder="OCR စာသား ဒီမှာ ပေါ်လာမယ်။ ပြင်ချင်တာ ပြင်လို့ရတယ်။"></textarea></div>
     </div>
+    </div>
   </section>
 
   <section class="card" id="exportCard" style="display:none">
-    <h2>၅။ EPUB / DOCX ထုတ်ရန်</h2>
+    <h2>၅။ DOCX / EPUB ထုတ်ရန်</h2>
     <p class="hint">ခလုတ်တစ်ချက် နှိပ်ရုံနဲ့ တခါတည်း download ကျလာမယ်။
       စာအုပ်အမည်/စာရေးသူ မဖြည့်ထားရင် ဖိုင်အမည်ကနေ အလိုအလျောက် ယူပေးမယ်။</p>
     <p style="display:flex;gap:12px;flex-wrap:wrap;margin:0">
@@ -240,7 +320,7 @@
   </section>
 
   <section class="card" id="firebaseCard">
-    <h2>၆။ Firebase — လုပ်ထားတာတွေ သိမ်း / ပြန်ခေါ်ရန်</h2>
+    <h2>၆။ Firebase — သိမ်း / ပြန်ခေါ်ရန်</h2>
     <p class="hint">✔ <b>Firebase ချိတ်ပြီးသား</b> — “Booksforyou” project (free Spark plan၊
       card မလို) ကို app ထဲမှာ ထည့်ထားပြီးသားမို့ config paste လုပ်စရာ မလိုဘူး။
       OCR ပြီးသား စာသားတွေကို ကိုယ့် Google account အောက်မှာ သိမ်းထားပြီး
@@ -306,7 +386,14 @@ service cloud.firestore {
   </section>
 
 </main>
-<footer>Books for you • PDF OCR Web App v0.6 • Gemini AI OCR</footer>
+<div id="exportBar">
+  <div class="inner">
+    <span id="exportSummary"></span>
+    <button class="btn" id="exportBarDocx" type="button">📄 DOCX ထုတ်ရန်</button>
+    <button class="btn" id="exportBarEpub" type="button">📚 EPUB ထုတ်ရန်</button>
+  </div>
+</div>
+<footer>Books for you • PDF OCR Web App v0.7 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -428,6 +515,24 @@ function applyFastPreset(){
   setStatus(msg); log(msg);
 }
 $("fastPresetBtn").addEventListener("click", applyFastPreset);
+
+// ---------- dark mode ----------
+function resolveTheme(saved, prefersDark){
+  if (saved === "dark" || saved === "light") return saved;
+  return prefersDark ? "dark" : "light";
+}
+function syncThemeToggle(){
+  const dark = document.documentElement.dataset.theme === "dark";
+  $("themeToggle").textContent = dark ? "☀️" : "🌙";
+  $("themeToggle").title = dark ? "Light mode" : "Dark mode";
+}
+$("themeToggle").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("bfy_theme", next); } catch (e) {}
+  syncThemeToggle();
+});
+syncThemeToggle();
 
 // === PURE HELPERS START (unit-tested) ===
 /* "စာအုပ်အမည် - စာရေးသူ.pdf" -> {title, author}; plain name -> title only. */
@@ -765,6 +870,39 @@ function chunkArray(list, size){
   return out;
 }
 // === BATCH PURE END ===
+
+// === PREVIEW PURE START (unit-tested) ===
+/* Spot likely OCR errors so Myint can find them fast in preview. */
+function errorHints(text){
+  const t = String(text || "");
+  const hints = [];
+  if (t.includes("\uFFFD")) hints.push("� စာလုံး ပါနေတယ်");
+  if (/[A-Za-z][;&]/.test(t) || /[\u00F1\u00D1]/.test(t))
+    hints.push("Zawgyi အမှိုက်စာ ဖြစ်နိုင်တယ်");
+  const longToken = t.split(/\s+/).some(tok => tok.length > 45);
+  if (longToken) hints.push("အရမ်းရှည်တဲ့ စာလုံးတွဲ — နေရာလွတ် ပျောက်နေနိုင်တယ်");
+  return hints;
+}
+function buildPreviewModel(pages, title, author, apology){
+  return {
+    title: title || "စာအုပ်", author: author || "", apology: !!apology,
+    pages: (pages || []).map(pg => ({
+      num: pg.num, status: pg.status, corrected: !!pg.corrected,
+      source: pg.source || "",
+      paras: paragraphsOf(pg.text).map(text => ({
+        text, heading: isHeading(text), warn: errorHints(text).length > 0
+      }))
+    }))
+  };
+}
+/* Save one edited preview paragraph back into the page's full text. */
+function applyParagraphEdit(pageText, paraIndex, newText){
+  const paras = paragraphsOf(pageText);
+  if (paraIndex < 0 || paraIndex >= paras.length) return String(pageText || "");
+  paras[paraIndex] = String(newText || "").trim();
+  return paras.filter(Boolean).join("\n\n");
+}
+// === PREVIEW PURE END ===
 
 /* Pre-flight estimate so a 222-page book doesn't silently burn quota. */
 function updateEstimate(){
@@ -1151,6 +1289,8 @@ async function runCorrection(list){
               "။ အခု DOCX/EPUB တခါတည်း ထုတ်လို့ရပြီ။");
   updatePageSelect(); showPage(state.current); updateRetryFailedBtn();
   saveProgress();
+  if (reviewView === "preview") renderPreview();
+  updateExportBar();
   maybeAutoSaveFirebase();
   return res;
 }
@@ -1257,6 +1397,8 @@ function applySavedProgress(data, withFile){
   if (state.pages.some(pg => pg.status === "done"))
     $("exportCard").style.display = "block";
   updatePageSelect(); showPage(0); updateRetryFailedBtn();
+  setReviewView("preview");
+  updateExportBar();
 }
 function pageCounts(){
   return {
@@ -1468,6 +1610,8 @@ async function runPages(list, opts){
   updatePageSelect(); showPage(state.current); updateRetryFailedBtn();
   saveProgress();
   updateEstimate();
+  if (reviewView === "preview") renderPreview();
+  updateExportBar();
   maybeAutoSaveFirebase();
 }
 function checkKeyAndModel(){
@@ -1558,6 +1702,118 @@ $("cancelBtn").addEventListener("click", () => {
   });
 })();
 
+// ---------- preview (book view, tap-to-edit) ----------
+let reviewView = "preview";
+function setReviewView(view){
+  reviewView = view;
+  $("previewWrap").style.display = view === "preview" ? "" : "none";
+  $("editWrap").style.display = view === "edit" ? "" : "none";
+  $("previewViewBtn").setAttribute("aria-pressed", view === "preview" ? "true" : "false");
+  $("editViewBtn").setAttribute("aria-pressed", view === "edit" ? "true" : "false");
+  if (view === "preview") renderPreview();
+}
+$("previewViewBtn").addEventListener("click", () => setReviewView("preview"));
+$("editViewBtn").addEventListener("click", () => setReviewView("edit"));
+$("correctAllBtn").addEventListener("click", async () => {
+  if (state.running) return;
+  const list = correctablePages();
+  if (!list.length) {
+    setStatus("✏️ ပြင်စရာ မရှိပါ — OCR ပြီးသား၊ မပြင်ရသေးတဲ့ စာမျက်နှာ မရှိဘူး။");
+    return;
+  }
+  if (!checkKeyAndModel()) return;
+  log("✏️ စာမျက်နှာ " + list.length + " မျက်နှာကို batch လိုက် စာလုံးပေါင်း ပြင်မယ်");
+  await runCorrection(list);
+  renderPreview();
+});
+function renderPreview(){
+  const box = $("bookPreview");
+  if (!box) return;
+  const model = buildPreviewModel(state.pages, bookTitle(), bookAuthor(),
+                                  $("apologyToggle").checked);
+  let warnCount = 0;
+  let html = '<div class="pv-title"><h3>' + esc(model.title) + "</h3>" +
+    (model.author ? "<p>" + esc(model.author) + "</p>" : "") + "</div>";
+  if (model.apology) {
+    html += '<div class="pv-apology"><h4>တောင်းပန်လွှာ</h4>' +
+      APOLOGY_PARAS.slice(1).map(a => "<p>" + esc(a.text) + "</p>").join("") +
+      "</div>";
+  }
+  for (const pg of model.pages) {
+    html += '<div class="pv-page"><div class="pv-pagehead">' +
+      "<span>စာမျက်နှာ " + pg.num + "</span>" +
+      (pg.corrected ? '<span class="badge corrected">✏️ ပြင်ပြီး</span>' : "") +
+      (pg.status === "error" ? '<span class="badge error">အမှား</span>' : "") +
+      (pg.status === "pending" || pg.status === "working"
+        ? '<span class="badge pending">မပြီးသေး</span>' : "") +
+      '<button class="btn secondary small pv-rescan" type="button" data-num="' +
+        pg.num + '">🔁 ပြန် scan</button></div>';
+    if (!pg.paras.length)
+      html += '<p class="hint">— စာသား မရှိသေးပါ —</p>';
+    pg.paras.forEach((para, i) => {
+      if (para.warn) warnCount++;
+      html += '<p class="pv-para' + (para.heading ? " pv-heading" : "") +
+        (para.warn ? " pv-warn" : "") + '" contenteditable="true" ' +
+        'spellcheck="false" data-num="' + pg.num + '" data-para="' + i + '">' +
+        esc(para.text) + "</p>";
+    });
+    html += "</div>";
+  }
+  box.innerHTML = html;
+  const warn = $("previewWarn");
+  if (warnCount) {
+    warn.style.display = "";
+    warn.textContent = "⚠️ အမှားဖြစ်နိုင်တဲ့နေရာ " + warnCount +
+      " နေရာ အနီရောင် မှတ်ထားတယ် — နှိပ်ပြီး ပြင်ပါ၊ ဒါမှမဟုတ် " +
+      "“✏️ စာလုံးပေါင်း အကုန်ပြင်ရန်” နှိပ်ပါ။";
+  } else warn.style.display = "none";
+  updateExportBar();
+}
+/* Tap-to-edit: save preview paragraph edits back to the page text. */
+let previewSaveTimer = null;
+$("bookPreview").addEventListener("input", e => {
+  const el = e.target.closest(".pv-para");
+  if (!el) return;
+  const pg = state.pages.find(p => p.num === parseInt(el.dataset.num));
+  if (!pg) return;
+  pg.text = applyParagraphEdit(pg.text, parseInt(el.dataset.para), el.innerText);
+  if (pg.corrected) pg.correctedText = pg.text;
+  else if (pg.originalText) pg.originalText = pg.text;
+  if (pg.status === "error" && pg.text.trim()) pg.status = "done";
+  if (isCurrent(pg)) $("pageText").value = pg.text;
+  clearTimeout(previewSaveTimer);
+  previewSaveTimer = setTimeout(() => { saveProgress(); updateExportBar(); }, 500);
+});
+$("bookPreview").addEventListener("click", async e => {
+  const btn = e.target.closest(".pv-rescan");
+  if (!btn || state.running) return;
+  const idx = state.pages.findIndex(p => p.num === parseInt(btn.dataset.num));
+  if (idx < 0) return;
+  if (!state.kind) {
+    setStatus("⚠️ ပြန် scan ဖို့ မူလ PDF/ပုံဖိုင်ကို အရင် ပြန်ရွေးပေးပါ။");
+    return;
+  }
+  if (!checkKeyAndModel()) return;
+  state.current = idx;
+  log("🔁 စာမျက်နှာ " + state.pages[idx].num + " ကို Gemini နဲ့ ပြန် scan မယ်");
+  await runPages([state.pages[idx]], {forceGemini: true});
+  renderPreview();
+});
+/* Sticky export bar: always-reachable DOCX/EPUB + summary. */
+function updateExportBar(){
+  const bar = $("exportBar");
+  if (!bar) return;
+  const c = pageCounts();
+  if (!c.done) { bar.style.display = "none"; return; }
+  const corrected = state.pages.filter(pg => pg.corrected).length;
+  $("exportSummary").textContent = "✔ " + c.done + " / " + c.total + " မျက်နှာ" +
+    (corrected ? " • ✏️ ပြင်ပြီး " + corrected : "") +
+    (c.error ? " • ✘ အမှား " + c.error : "");
+  bar.style.display = "block";
+}
+$("exportBarDocx").addEventListener("click", () => $("exportDocx").click());
+$("exportBarEpub").addEventListener("click", () => $("exportEpub").click());
+
 // ---------- review ----------
 function isCurrent(p){ return state.pages[state.current] === p; }
 function badgeInfo(p){
@@ -1647,7 +1903,10 @@ $("pageText").addEventListener("input", e => {
     updateEstimate();
   }));
 ["useTextLayer","forceGemini","apologyToggle"].forEach(id =>
-  $(id).addEventListener("change", () => { saveProgress(); updateEstimate(); }));
+  $(id).addEventListener("change", () => {
+    saveProgress(); updateEstimate();
+    if (reviewView === "preview") renderPreview();
+  }));
 $("retryPage").addEventListener("click", async () => {
   const p = state.pages[state.current];
   if (!p || state.running) return;
