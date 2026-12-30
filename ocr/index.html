@@ -72,6 +72,13 @@
   .btn.danger{background:var(--err);box-shadow:none}
   .btn.small{padding:8px 16px;font-size:.95rem}
   .hint{color:var(--muted);font-size:.92rem}
+  .keyrow{margin:10px 0;padding:10px 12px;border:1.5px solid var(--border);
+    border-radius:12px;background:var(--input)}
+  .keyrow label{margin-top:0}
+  .keyctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .keyctl input{flex:1;min-width:180px;width:auto}
+  .keystatus{font-weight:700;min-height:1.4em;margin-top:6px}
+  #keyPoolStatus{font-weight:700;margin:10px 0}
   .presetrow{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0 6px}
   .presetrow .btn{flex:1;min-width:210px;padding:15px 14px}
   #qualityBanner{display:none;background:var(--note);border:2px solid var(--orange);
@@ -316,10 +323,23 @@
 
   <section class="card">
     <h2>၂။ Scan လုပ်ရန်</h2>
-    <label for="apiKey">API key (ဒီ browser ထဲမှာပဲ သိမ်းထားတယ်)</label>
-    <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off">
-    <p class="hint">Free key ရယူရန် — <a href="https://aistudio.google.com" target="_blank" rel="noopener">aistudio.google.com</a>
-      မှာ Google account နဲ့ ဝင်ပြီး <b>“Get API key” → “Create API key”</b> နှိပ်ပါ။ ပိုက်ဆံမကုန်ပါ၊ card မလိုပါ။</p>
+    <label>🔑 Gemini API key များ (ဒီ browser ထဲမှာပဲ သိမ်းထားတယ်)</label>
+    <div id="keyList"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn secondary small" id="addKeyBtn" type="button">➕ key ထပ်ထည့်ရန် (အများဆုံး ၄ ခု)</button>
+    </div>
+    <p id="keyPoolStatus" role="status"></p>
+    <p class="hint"><b>Key 2 ခု ထည့်ရင် တစ်ပြိုင်နက် ၂ ခု scan လို့ ပိုမြန်ပြီး
+      quota လည်း နှစ်ဆ ရမယ်။</b> Key တွေက Google account မတူရင် quota
+      သီးခြားစီ ရတယ်၊ account တူရင် quota ပေါင်းသုံးရတတ်တယ်။
+      Key တစ်ခုက quota ပြည့် (429) သွားရင် ကျန်တဲ့ key နဲ့ အလိုအလျောက်
+      ဆက်လုပ်ပေးမယ်။</p>
+    <p class="hint">Free key ရယူရန် — <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
+      မှာ Google account နဲ့ ဝင်ပြီး <b>“Create API key”</b> နှိပ်ပါ။
+      ဒုတိယ key အတွက် <b>တခြား Google account</b> နဲ့ ယူရင် quota သီးခြား
+      ရလို့ ပိုကောင်းတယ်။ ပိုက်ဆံမကုန်ပါ၊ card မလိုပါ။
+      “စစ်ရန်” နှိပ်ရင် model စစ်တဲ့ request သေးသေး တစ်ခု ကုန်မယ်
+      (scan quota မဟုတ်ပါ)။</p>
     <div id="qualityBanner" role="status">
       🎯 စာလုံးပေါင်း မှားများရင် <b>အရည်အသွေး mode</b> သုံးပါ —
       ပိုကောင်းတဲ့ model + စာလုံးပေါင်း အလိုအလျောက် ပြင်တာနဲ့
@@ -376,10 +396,6 @@
       (စာလုံးပေါင်းကို OCR ပြီးမှ batch နဲ့ သီးသန့် ပြင်လို့ရတယ် — request အများကြီး သက်သာတယ်)။
       စာမျက်နှာ ၂၀၀ ကျော် စာအုပ်တွေအတွက် ဒါကို အကြံပြုပါတယ်။</p>
     </details>
-    <p style="margin:14px 0 0">
-      <button class="btn secondary small" id="testKeyBtn" type="button">key စမ်းရန်</button>
-      <span id="testKeyResult"></span>
-    </p>
     <p class="note" style="margin-top:14px">⚠️ Gemini mode က internet လိုပြီး စာမျက်နှာပုံတွေကို Google ဆီ ပို့ရပါတယ်။
       API key ကို Google ကလွဲပြီး ဘယ်ကိုမှ မပို့ပါ။ ဒီ web app မှာ offline Tesseract မပါပါ (Android app မှာပဲ ပါတယ်)။</p>
   </section>
@@ -617,7 +633,7 @@ service cloud.firestore {
   </div>
   <img id="lightboxImg" class="fit" alt="မူရင်း PDF စာမျက်နှာပုံ အကြီး">
 </div>
-<footer>Books for you • PDF OCR Web App v1.3 • Gemini AI OCR</footer>
+<footer>Books for you • PDF OCR Web App v1.4 • Gemini AI OCR</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -682,9 +698,182 @@ const state = {
 };
 
 // ---------- settings ----------
-$("apiKey").value = localStorage.getItem("bfy_gemini_key") || "";
-$("apiKey").addEventListener("input", e =>
-  localStorage.setItem("bfy_gemini_key", e.target.value.trim()));
+// === MULTI KEY PURE START (unit-tested) ===
+/* Up to 4 Gemini API keys used in parallel/rotation (v1.4).
+   Pool entry: {value, inFlight, cooldownUntil, bad, lastUsed}.
+   Keys live in localStorage only and are sent only to Google. */
+const MAX_GEMINI_KEYS = 4;
+const KEY_COOLDOWN_MS = 60000;
+function normalizeKeyValues(list){
+  const out = (Array.isArray(list) ? list : [])
+    .map(v => String(v || "").trim()).slice(0, MAX_GEMINI_KEYS);
+  while (out.length < 2) out.push("");   // Key 1 + optional Key 2 shown
+  return out;
+}
+function makeKeyPool(values){
+  return normalizeKeyValues(values).map(v => ({
+    value: v, inFlight: 0, cooldownUntil: 0, bad: false, lastUsed: 0}));
+}
+/* Least-busy available key; ties broken by least-recently-used so
+   sequential requests round-robin across keys. exclude = Set of indexes
+   already tried for this request. Returns -1 if none available now. */
+function pickKeyIndex(pool, now, exclude){
+  let best = -1;
+  for (let i = 0; i < pool.length; i++) {
+    const k = pool[i];
+    if (!k.value || k.bad || k.cooldownUntil > now) continue;
+    if (exclude && exclude.has(i)) continue;
+    if (best < 0 || k.inFlight < pool[best].inFlight ||
+        (k.inFlight === pool[best].inFlight &&
+         k.lastUsed < pool[best].lastUsed)) best = i;
+  }
+  return best;
+}
+function usableKeyCount(pool){
+  return pool.filter(k => k.value && !k.bad).length;
+}
+/* 2 concurrent batch requests per key, capped at 8. */
+function concurrencyForKeys(n){
+  return Math.min(8, Math.max(1, (n || 1) * 2));
+}
+/* A key problem (not model/quota): 401/403, or 400 naming the API key. */
+function isBadKeyError(code, detail){
+  if (code === 401 || code === 403) return true;
+  return code === 400 && /api[ _-]?key/i.test(String(detail || ""));
+}
+// === MULTI KEY PURE END ===
+let keyUseSeq = 0;
+function loadKeyValues(){
+  try {
+    const saved = JSON.parse(localStorage.getItem("bfy_gemini_keys") || "null");
+    if (Array.isArray(saved) && saved.length) return normalizeKeyValues(saved);
+  } catch (e) { /* fall through to legacy single key */ }
+  return normalizeKeyValues([localStorage.getItem("bfy_gemini_key") || ""]);
+}
+const keyPool = makeKeyPool(loadKeyValues());
+function saveKeyValues(){
+  const values = keyPool.map(k => k.value);
+  localStorage.setItem("bfy_gemini_keys", JSON.stringify(values));
+  // Legacy single-key slot kept in sync (first non-empty) for compat.
+  localStorage.setItem("bfy_gemini_key",
+    values.find(v => v) || "");
+}
+function activeKeyCount(){ return usableKeyCount(keyPool); }
+function keyPoolStatusText(){
+  const now = Date.now();
+  const parts = [];
+  keyPool.forEach((k, i) => {
+    if (!k.value) return;
+    if (k.bad) parts.push("Key " + (i + 1) + " ✖ မှားနေသည်");
+    else if (k.cooldownUntil > now)
+      parts.push("Key " + (i + 1) + " နားနေသည် (quota)");
+    else parts.push("Key " + (i + 1) + " ✔");
+  });
+  if (!parts.length) return "🔑 Key မထည့်ရသေးပါ — Key 1 မှာ paste လုပ်ပါ။";
+  return "🔑 သုံးနေတဲ့ key " + activeKeyCount() + " ခု — " + parts.join(" • ") +
+    " (တစ်ပြိုင်နက် request " + concurrencyForKeys(activeKeyCount()) + " ခုအထိ)";
+}
+function updateKeyPoolStatus(){
+  const el = $("keyPoolStatus");
+  if (el) el.textContent = keyPoolStatusText();
+}
+function renderKeyRows(){
+  const wrap = $("keyList");
+  wrap.textContent = "";
+  keyPool.forEach((k, i) => {
+    const row = document.createElement("div");
+    row.className = "keyrow";
+    const lab = document.createElement("label");
+    lab.textContent = "Key " + (i + 1) + (i === 0 ? "" : " (ထပ်ထည့်ရန် — မထည့်လည်းရတယ်)");
+    lab.htmlFor = i === 0 ? "apiKey" : "apiKey" + (i + 1);
+    const ctl = document.createElement("div");
+    ctl.className = "keyctl";
+    const input = document.createElement("input");
+    input.type = "password";
+    input.id = lab.htmlFor;
+    input.placeholder = "AIza...";
+    input.autocomplete = "off";
+    input.value = k.value;
+    input.addEventListener("input", () => {
+      const v = input.value.trim();
+      if (v !== k.value) { k.bad = false; k.cooldownUntil = 0; }
+      k.value = v;
+      saveKeyValues(); updateKeyPoolStatus(); updateEstimate();
+    });
+    const showBtn = document.createElement("button");
+    showBtn.type = "button"; showBtn.className = "btn secondary small";
+    showBtn.textContent = "👁 ပြရန်";
+    showBtn.addEventListener("click", () => {
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      showBtn.textContent = show ? "🙈 ဖျောက်ရန်" : "👁 ပြရန်";
+    });
+    const testBtn = document.createElement("button");
+    testBtn.type = "button"; testBtn.className = "btn secondary small";
+    testBtn.textContent = "စစ်ရန်";
+    const status = document.createElement("div");
+    status.className = "keystatus"; status.id = "keyStatus" + (i + 1);
+    testBtn.addEventListener("click", () => testOneKey(i, status));
+    ctl.append(input, showBtn, testBtn);
+    if (keyPool.length > 2 || i > 0) {
+      const rmBtn = document.createElement("button");
+      rmBtn.type = "button"; rmBtn.className = "btn secondary small";
+      rmBtn.textContent = "🗑 ဖယ်ရန်";
+      rmBtn.addEventListener("click", () => {
+        if (keyPool.length <= 2) {   // keep Key1/Key2 rows; just clear
+          k.value = ""; k.bad = false; k.cooldownUntil = 0;
+        } else keyPool.splice(i, 1);
+        saveKeyValues(); renderKeyRows(); updateEstimate();
+      });
+      ctl.appendChild(rmBtn);
+    }
+    row.append(lab, ctl, status);
+    wrap.appendChild(row);
+  });
+  $("addKeyBtn").disabled = keyPool.length >= MAX_GEMINI_KEYS;
+  updateKeyPoolStatus();
+}
+$("addKeyBtn").addEventListener("click", () => {
+  if (keyPool.length >= MAX_GEMINI_KEYS) return;
+  keyPool.push({value: "", inFlight: 0, cooldownUntil: 0,
+                bad: false, lastUsed: 0});
+  saveKeyValues(); renderKeyRows();
+  const input = $("apiKey" + keyPool.length);
+  if (input) input.focus();
+});
+async function testOneKey(i, statusEl){
+  const k = keyPool[i];
+  if (!k || !k.value) {
+    statusEl.innerHTML = '<span class="err">✘ Key ' + (i + 1) +
+      ' အရင် ထည့်ပါ</span>'; return;
+  }
+  if (!currentModel()) {
+    statusEl.innerHTML = '<span class="err">✘ Model အမည် ထည့်ပါ</span>'; return;
+  }
+  statusEl.textContent = "Key " + (i + 1) + " စမ်းနေပါတယ်…";
+  try {
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(currentModel()),
+      {headers: {"x-goog-api-key": k.value}});
+    if (res.ok) {
+      k.bad = false; k.cooldownUntil = 0;
+      statusEl.innerHTML = '<span class="ok">✔ Key ' + (i + 1) +
+        ' အလုပ်လုပ်ပါတယ်</span>';
+    } else {
+      const d = await res.json().catch(() => ({}));
+      const detail = (d.error && d.error.message) || "";
+      if (isBadKeyError(res.status, detail)) k.bad = true;
+      statusEl.innerHTML = '<span class="err">✘ Key ' + (i + 1) + ' — ' +
+        esc(burmeseHttpError(res.status, detail).message) + "</span>";
+    }
+  } catch (e) {
+    statusEl.innerHTML = '<span class="err">✘ Key ' + (i + 1) +
+      ' — Internet ဆက်သွယ်မရပါ</span>';
+  }
+  updateKeyPoolStatus();
+}
+renderKeyRows();
 let savedModel = localStorage.getItem("bfy_model");
 // v0.6 speed migration: gemini-3.8-flash is persistently overloaded (503s).
 // Anyone still on it from the old default gets moved to flash-lite once;
@@ -709,7 +898,11 @@ function currentModel(){
   return $("modelSelect").value === "custom"
     ? $("customModel").value.trim() : $("modelSelect").value;
 }
-function currentKey(){ return $("apiKey").value.trim(); }
+function currentKey(){
+  const k = keyPool.find(x => x.value && !x.bad) ||
+            keyPool.find(x => x.value);
+  return k ? k.value : "";
+}
 $("forceGemini").checked = localStorage.getItem("bfy_force_gemini") === "1";
 const savedSpread = localStorage.getItem("bfy_spread_mode");
 if (["auto","always","off"].includes(savedSpread)) $("spreadMode").value = savedSpread;
@@ -1435,6 +1628,9 @@ function updateEstimate(){
   else if (remaining > 60 && $("autoCorrect").checked)
     msg += " 💡 စာမျက်နှာ များတယ် — 🎯 အရည်အသွေး mode က စာလုံးပေါင်း ပိုမှန်ပေမယ့်" +
       " quota ပိုကုန်မယ်။ အရင် ၅–၁၀ မျက်နှာ စမ်းပြီး အဆင်ပြေမှ အကုန်လုပ်ပါ။";
+  msg += " 🔑 Key " + activeKeyCount() + " ခု သုံးနေသည်" +
+    " (တစ်ပြိုင်နက် request " +
+    concurrencyForKeys(activeKeyCount()) + " ခုအထိ)။";
   box.textContent = msg;
   box.style.display = "";
 }
@@ -1465,7 +1661,7 @@ function burmeseHttpError(code, detail){
   if (code >= 500) return new GeminiError("Google server အမှား (" + code + ") — ပြန်ကြိုးစားနေပါတယ်…", code, false);
   return new GeminiError("Gemini အမှား (" + code + ") " + detail, code, false);
 }
-async function geminiGenerateWithModel(body, model){
+async function geminiGenerateWithKey(body, model, keyValue){
   const controller = new AbortController();
   state.activeControllers.add(controller);
   let res;
@@ -1474,7 +1670,7 @@ async function geminiGenerateWithModel(body, model){
       "https://generativelanguage.googleapis.com/v1beta/models/" +
         encodeURIComponent(model) + ":generateContent",
       {method: "POST", signal: controller.signal,
-       headers: {"Content-Type": "application/json", "x-goog-api-key": currentKey()},
+       headers: {"Content-Type": "application/json", "x-goog-api-key": keyValue},
        body: JSON.stringify(body)});
   } catch (e) {
     if (state.cancelled || e.name === "AbortError")
@@ -1486,11 +1682,87 @@ async function geminiGenerateWithModel(body, model){
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const detail = (data.error && data.error.message) || "";
-    throw burmeseHttpError(res.status, detail);
+    const err = burmeseHttpError(res.status, detail);
+    err.detail = detail;
+    throw err;
   }
   const text = parseGeminiText(data);
   if (!text) throw new GeminiError("Gemini က စာသား ပြန်မပေးပါ — ပြန် scan ကြည့်ပါ။", 0, false);
   return text;
+}
+/* Multi-key rotation (v1.4): least-busy key first; a key hitting quota
+   (429) cools down and the request immediately continues on another
+   key; a bad key is excluded with a Burmese warning naming only its
+   number. 503 is model-wide and is NOT blamed on the key — it goes to
+   the existing model-fallback logic. If every key is cooling down,
+   wait for the earliest one. Key values are never logged/shown. */
+async function geminiGenerateWithModel(body, model){
+  const tried = new Set();
+  let lastErr = null;
+  while (true) {
+    if (state.cancelled) throw new GeminiError("ရပ်လိုက်ပါပြီ", -1, false);
+    let idx = pickKeyIndex(keyPool, Date.now(), tried);
+    if (idx < 0) {
+      const cooling = keyPool
+        .map((k, i) => ({k, i}))
+        .filter(x => x.k.value && !x.k.bad && !tried.has(x.i) &&
+                     x.k.cooldownUntil > Date.now())
+        .sort((a, b) => a.k.cooldownUntil - b.k.cooldownUntil);
+      if (cooling.length && !lastErr) {
+        const waitMs = Math.max(500,
+          cooling[0].k.cooldownUntil - Date.now());
+        setStatus("⏳ Key အားလုံး quota နားနေသည် — " +
+          Math.ceil(waitMs / 1000) + " စက္ကန့် စောင့်ပြီး ဆက်လုပ်မယ်…");
+        await sleepCancellable(waitMs);
+        continue;
+      }
+      if (lastErr) throw lastErr;
+      const anyKey = keyPool.some(k => k.value);
+      throw new GeminiError(anyKey
+        ? "Key အားလုံး မှားနေပါတယ် — အဆင့် ၂ မှာ key တွေ ပြန်စစ်ပါ။"
+        : "Gemini API key အရင် ထည့်ပါ (အဆင့် ၂)။",
+        anyKey ? 403 : 401, true);
+    }
+    const entry = keyPool[idx];
+    entry.inFlight++; entry.lastUsed = ++keyUseSeq;
+    try {
+      const text = await geminiGenerateWithKey(body, model, entry.value);
+      return text;
+    } catch (e) {
+      if (state.cancelled || e.code === -1) throw e;
+      lastErr = e;
+      if (e.code === 429) {
+        entry.cooldownUntil = Date.now() + KEY_COOLDOWN_MS;
+        tried.add(idx);
+        const next = pickKeyIndex(keyPool, Date.now(), tried);
+        updateKeyPoolStatus();
+        if (next >= 0) {
+          const msg = "🔑 Key " + (idx + 1) +
+            " နားနေသည် (quota) — Key " + (next + 1) + " နဲ့ ဆက်လုပ်နေသည်";
+          setStatus(msg); log(msg);
+          continue;
+        }
+        throw e;   // all keys quota-hit: backoff logic takes over
+      }
+      if (isBadKeyError(e.code, e.detail)) {
+        entry.bad = true;
+        tried.add(idx);
+        updateKeyPoolStatus();
+        const next = pickKeyIndex(keyPool, Date.now(), tried);
+        const msg = "⚠️ Key " + (idx + 1) +
+          " မှားနေပါတယ် — အဲဒီ key ကို မသုံးတော့ပါ" +
+          (next >= 0 ? "၊ Key " + (next + 1) + " နဲ့ ဆက်လုပ်နေသည်" : "");
+        setStatus(msg); log(msg);
+        if (next >= 0) continue;
+        throw new GeminiError("Key " + (idx + 1) +
+          " မှားနေပါတယ် — သုံးလို့ရတဲ့ key မကျန်ပါ၊ အဆင့် ၂ မှာ ပြန်စစ်ပါ။",
+          e.code, true);
+      }
+      throw e;   // 503/5xx/network: model fallback / retry logic
+    } finally {
+      entry.inFlight = Math.max(0, entry.inFlight - 1);
+    }
+  }
 }
 async function geminiOcrWithModel(jpegB64, model){
   return geminiGenerateWithModel(buildGeminiBody(jpegB64), model);
@@ -1615,6 +1887,16 @@ function geminiRetryOpts(pageNum, callModel){
       setStatus(msg); log(msg);
     },
     onThrottle: () => {
+      if (activeKeyCount() > 1) {
+        // Other keys carry on; keep concurrency scaled to key count.
+        state.parallelism = concurrencyForKeys(activeKeyCount());
+        if (!state.throttled) {
+          state.throttled = true;
+          log("🐢 Key တစ်ခု quota ထိပေမယ့် ကျန်တဲ့ key " +
+              activeKeyCount() + " ခုနဲ့ ဆက်လုပ်နေသည်");
+        }
+        return;
+      }
       if (!state.throttled) {
         state.throttled = true; state.parallelism = 1;
         log("🐢 Quota limit ထိနေလို့ batch တစ်ခု ချင်းစီ ဖြည်းဖြည်း ဆက်လုပ်မယ်");
@@ -1774,13 +2056,14 @@ async function correctPages(list){
       }
     }
   }
-  await Promise.all([worker(0), worker(1)]);
+  await Promise.all([0,1,2,3,4,5,6,7].map(id => worker(id)));
   return {doneCount, failCount};
 }
 async function runCorrection(list){
   if (!list.length) return {doneCount: 0, failCount: 0};
   state.cancelled = false; state.fatal = null; state.running = true;
-  state.parallelism = 2; state.throttled = false;
+  state.parallelism = concurrencyForKeys(activeKeyCount());
+  state.throttled = false;
   $("convertBtn").disabled = true; $("correctBtn").disabled = true;
   $("cancelBtn").style.display = "";
   $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
@@ -1807,27 +2090,6 @@ async function runCorrection(list){
   maybeAutoSaveFirebase();
   return res;
 }
-$("testKeyBtn").addEventListener("click", async () => {
-  const out = $("testKeyResult");
-  if (!currentKey()) { out.innerHTML = '<span class="err">API key အရင် ထည့်ပါ</span>'; return; }
-  if (!currentModel()) { out.innerHTML = '<span class="err">Model အမည် ထည့်ပါ</span>'; return; }
-  out.textContent = "စမ်းနေပါတယ်…";
-  try {
-    const res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(currentModel()),
-      {headers: {"x-goog-api-key": currentKey()}});
-    if (res.ok) out.innerHTML = '<span class="ok">✔ key အလုပ်လုပ်ပါတယ်</span>';
-    else {
-      const d = await res.json().catch(() => ({}));
-      out.innerHTML = '<span class="err">✘ ' +
-        esc(burmeseHttpError(res.status, (d.error && d.error.message) || "").message) + "</span>";
-    }
-  } catch (e) {
-    out.innerHTML = '<span class="err">✘ Internet ဆက်သွယ်မရပါ</span>';
-  }
-});
-
 // ---------- convert ----------
 function setStatus(t){ $("statusText").textContent = t; }
 function log(t){
@@ -2234,7 +2496,8 @@ async function ocrBatch(pages, onPageDone){
 async function runPages(list, opts){
   list = await expandSpreadPages(list, opts);
   state.cancelled = false; state.fatal = null; state.running = true;
-  state.parallelism = 2; state.throttled = false; state.sessionModel = null;
+  state.parallelism = concurrencyForKeys(activeKeyCount());
+  state.throttled = false; state.sessionModel = null;
   $("convertBtn").disabled = true; $("cancelBtn").style.display = "";
   $("retryFailedBtn").style.display = "none";
   $("progressWrap").style.display = "block"; $("progressBar").style.width = "0%";
@@ -2279,7 +2542,7 @@ async function runPages(list, opts){
       await ocrBatch(pages, onPageDone);
     }
   }
-  await Promise.all([worker(0), worker(1)]);
+  await Promise.all([0,1,2,3,4,5,6,7].map(id => worker(id)));
   // Pages never reached because of cancel/fatal go back to pending.
   for (const pg of list)
     if (pg.status === "working") pg.status = pg.text.trim() ? "done" : "pending";
@@ -2321,6 +2584,10 @@ async function runPages(list, opts){
   maybeAutoSaveFirebase();
 }
 function checkKeyAndModel(){
+  if (keyPool.some(k => k.value) && !activeKeyCount()) {
+    setStatus("⚠️ Key အားလုံး မှားနေပါတယ် — အဆင့် ၂ မှာ key တွေ ပြန်စစ်ပြီး ပြင်ထည့်ပါ။");
+    $("apiKey").focus(); return false;
+  }
   if (!currentKey()) {
     setStatus("⚠️ Gemini API key အရင် ထည့်ပါ (အဆင့် ၂)။ Free key ကို aistudio.google.com မှာ ရယူနိုင်ပါတယ်။");
     $("apiKey").focus(); return false;
